@@ -8,7 +8,7 @@ body:
       value: |
         Fill this in and a bot will read your latest GitHub release, build the store entry and open a pull request.
         Requirements and an example of the zip: [CONTRIBUTING.md](https://github.com/JostenSyon/r36s-store/blob/main/CONTRIBUTING.md). Full format: [PACKAGE_SPEC.md](https://github.com/JostenSyon/r36s-store/blob/main/PACKAGE_SPEC.md).
-        **Not for games or game ports** (PortMaster does that), only homebrew apps and tools.
+        Independent homebrew only: apps, tools and original non-commercial games. **Not for ports of existing games** (PortMaster does that).
   - type: input
     id: repo
     attributes:
@@ -48,7 +48,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: It is a homebrew app or tool, not a game, ROM, BIOS or emulator of commercial games.
+        - label: It is independent homebrew (an app, tool or original non-commercial game), not a port of an existing game, ROM, BIOS or emulator.
           required: true
         - label: I made it, or I have the right to distribute it, and I understand it will be tested before being accepted.
           required: true

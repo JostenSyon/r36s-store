@@ -2,7 +2,7 @@
 
 *Italiano: [README.it.md](README.it.md)*
 
-A small app store for the **R36S** handheld (dArkOS/ArkOS) for **homebrew apps and tools** (not games: PortMaster does that).
+A small app store for the **R36S** handheld (dArkOS/ArkOS) for **independent homebrew**: apps, tools and original non-commercial games. Ports of existing games are not accepted: PortMaster does that.
 Everything lives on GitHub: no server, no domain. The catalog is a static file on GitHub Pages and apps are downloaded from
 their authors' own GitHub Releases, checked with a sha256.
 
@@ -16,7 +16,7 @@ The store updates itself from **Settings** (Start button). It can also add a sho
 
 ## Publish your app
 
-**What is accepted:** homebrew apps and tools for the R36S. No games, ROMs, BIOS files or emulators of commercial games (PortMaster does that).
+**What is accepted:** independent, non-commercial homebrew: apps, tools and original games for the R36S. No ports or emulators of existing or commercial games, no ROMs, no BIOS files (PortMaster does that).
 
 **The minimum you need:**
 - a public GitHub repo with a license, and a **GitHub Release** with your app as a `.zip`;

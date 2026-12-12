@@ -1,9 +1,9 @@
 # Publishing an app on R36S Store
 
-Only **homebrew apps and tools** (no games: PortMaster does that). You do not need to touch the store's code.
+Only **independent homebrew** (apps, tools and original non-commercial games). Ports of existing games go to PortMaster. You do not need to touch the store's code.
 
 ## Requirements at a glance
-- **What is accepted:** homebrew apps and tools for the R36S. No games, ROMs, BIOS files or emulators of commercial games (PortMaster covers those).
+- **What is accepted:** independent, non-commercial homebrew: apps, tools and original games for the R36S. No ports or emulators of existing or commercial games, no ROMs, no BIOS files (PortMaster does that).
 - **Your repo:** public, with a license, and a GitHub Release with the app as a `.zip`.
 - **Already compiled** for aarch64 Linux: the store builds nothing.
 - **Type:** `tools` = text/dialog apps (Tools menu), `ports` = graphical apps (Ports menu).
