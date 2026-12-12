@@ -2,9 +2,9 @@
 
 *Italiano: [PACKAGE_SPEC.it.md](PACKAGE_SPEC.it.md)*
 
-R36S Store is a store for **homebrew apps and tools** for the R36S running dArkOS/ArkOS
+R36S Store is a store for **independent homebrew** (apps, tools and original non-commercial games) for the R36S running dArkOS/ArkOS
 (Linux aarch64, SDL2, 640x480 screen, EmulationStation).
-It is **not** for games or game ports: PortMaster already does that very well.
+It is **not** for ports or emulators of existing games: PortMaster already does that very well.
 
 Everything must be **already compiled for aarch64 Linux**: the store builds nothing.
 
@@ -18,7 +18,7 @@ The `type` field decides where the app is installed and where it shows up on the
 | `ports` | Graphical homebrew apps (SDL2 etc.), e.g. a save manager                | `/roms/ports`             | **Ports** menu |
 
 Rule of thumb: text on the terminal = `tools`, its own graphical window = `ports`.
-Commercial games, emulators of games and game ports are not accepted.
+Commercial games, emulators of games and ports of existing games are not accepted. An original, non-commercial game is fine: it is a `ports` app.
 
 ## 2. What to deliver
 
@@ -124,4 +124,4 @@ The same checks run automatically on your pull request. The maintainer then read
 ## Please do not
 
 - Use the `root` type (zip with paths like `roms/ports/...`): it is only kept for old packages.
-- Include games, ROMs, BIOS files or anything you do not have the right to distribute.
+- Include ROMs, BIOS files, commercial game data or anything you do not have the right to distribute.

@@ -1,57 +1,48 @@
 # R36S Store
 
-Store di app per R36S (ArkOS/dArkOS), tutto su GitHub: nessun dominio, nessun server.
+*English: [README.md](README.md)*
 
-Formato dei pacchetti: vedi **[PACKAGE_SPEC.it.md](PACKAGE_SPEC.it.md)** (da dare a chi prepara l'app) e `templates/launcher-port.sh`.
+Un piccolo store di app per la console **R36S** (dArkOS/ArkOS), per **homebrew indipendente**: app, strumenti e giochi originali non commerciali. I port di giochi esistenti non sono accettati: per quelli c'è PortMaster.
+Tutto vive su GitHub: nessun server, nessun dominio. Il catalogo è un file statico su GitHub Pages e le app si scaricano
+dalle Release GitHub dei loro autori, controllate con sha256.
 
-## Aggiungere un'app (per gli autori)
+## Installazione
 
-1. Pubblica l'app come **zip in una GitHub Release** del tuo repo.
-2. Calcola l'hash: `shasum -a 256 app.zip`
-3. Fai una PR che aggiunge **un solo file**: `apps/<id>/manifest.json`
+1. Scarica `R36S-Store.sh` dall'[ultima release dello store](https://github.com/JostenSyon/r36s-store/releases?q=store-v).
+2. Copialo nella cartella `tools` della scheda SD (`roms/tools`).
+3. Sulla console apri **Tools > R36S Store**. Si decomprime da solo, scarica il catalogo e basta.
 
-```json
-{
-  "id": "mia-app",
-  "name": "Mia App",
-  "version": "1.0.0",
-  "description": "Cosa fa, in una riga",
-  "author": "tuonome",
-  "type": "tools",
-  "url": "https://github.com/tuonome/mia-app/releases/download/v1.0.0/mia-app.zip",
-  "sha256": "<64 caratteri esadecimali>",
-  "license": "MIT",
-  "source": "https://github.com/tuonome/mia-app"
-}
-```
+Lo store si aggiorna da solo dalle **Impostazioni** (tasto Start). Può anche aggiungere un collegamento in **Ports**.
 
-`type` decide dove viene estratto lo zip: `tools` -> `/opt/system/Tools`, `ports` -> `/roms/ports`.
-Lo zip contiene gia' la struttura finale (es. `MiaApp.sh` + cartella `miaapp/`).
+## Pubblica la tua app
 
-## Regola per le app con interfaccia
+**Cosa è accettato:** homebrew indipendente e non commerciale: app, strumenti e giochi originali per R36S. Niente port o emulatori di giochi esistenti o commerciali, niente ROM, niente BIOS (per quelli c'è PortMaster).
 
-Se lo script usa `dialog` (o qualunque schermata), deve avviare `gptokeyb` con la mappa di
-sistema, altrimenti i pulsanti non funzionano e l'utente resta bloccato. Copia le righe di
-avvio da `demo/sysinfo/System Info.sh` e metti sempre un `timeout` sulle finestre.
+**Il minimo che serve:**
+- un repo GitHub pubblico con una licenza, e una **Release GitHub** con l'app in un `.zip`;
+- l'app già compilata per Linux aarch64 (lo store non compila nulla);
+- nello zip: un launcher `.sh` alla radice e, accanto, una cartella con `icon.png` e `version.txt` (prima riga = la versione);
+- una descrizione di una riga in inglese.
 
-## Cosa controlla l'azione sulla PR
+Scegli un tipo: `tools` per app testuali/`dialog` (compaiono nel menu Tools) oppure `ports` per app grafiche (compaiono nel menu Ports).
 
-Campi obbligatori, `id` uguale al nome cartella, url https, hash corretto, nessun percorso
-pericoloso (`..`, assoluti, symlink), nessun pattern sospetto negli script (`rm -rf /`,
-`curl | sh`, `dd of=/dev`...). Se passa, il maintainer legge gli script e fa merge.
+**Poi invia l'app, in uno di due modi:**
+- **Facile:** apri [Issues > New issue > Submit an app](https://github.com/JostenSyon/r36s-store/issues/new?template=submit-app.yml) e compila repo, tipo e descrizione. Un bot crea la voce e apre la pull request per te.
+- **A mano:** fai un fork di questo repository, aggiungi `apps/<id>/manifest.json` e `apps/<id>/icon.png`, e apri una pull request.
 
-## Pubblicazione
+Parte un controllo automatico (campi, hash, percorsi pericolosi, pattern sospetti negli script). Se passa, provo l'app su una vera R36S e faccio il merge.
+Circa un minuto dopo è nello store. Per ora le approvazioni sono manuali. Le release successive della tua app vengono rilevate in automatico.
 
-Al merge su `main` parte `deploy.yml`: rivalida tutto, genera `index.json` e pubblica su
-GitHub Pages. Attiva Pages in *Settings -> Pages -> Source: GitHub Actions*.
+Esempio di zip, esempi di manifest e tutti i dettagli: **[CONTRIBUTING.md](CONTRIBUTING.md)** (in inglese). Formato completo dei pacchetti: **[PACKAGE_SPEC.it.md](PACKAGE_SPEC.it.md)**.
 
-## Sulla console
+## Note per il maintainer
 
-Copia `r36s-store.py` in `/opt/system/Tools` (con un piccolo `.sh` che lo lancia) e imposta
-l'URL dell'indice (variabile `R36S_INDEX` o costante in cima al file).
+- Il merge su `main` avvia `deploy.yml`: valida tutto, genera `index.json` e pubblica su GitHub Pages.
+- `update-apps.yml` gira ogni ora: le app con `auto_update` nel manifest si aggiornano dalla loro ultima release GitHub.
+- Lo store a file singolo si costruisce con `python3 scripts/make_dist.py` (output in `dist/`). Altro in `docs/`.
 
 ## Licenza
 
 Il codice e la documentazione dello store sono sotto [GNU GPL v3](LICENSE): liberi da usare, studiare, modificare e condividere,
 ma chi li distribuisce (anche modificati, gratis o a pagamento) deve pubblicare i sorgenti con la stessa licenza.
-Ogni app del catalogo mantiene la licenza del suo autore.
+Ogni app del catalogo mantiene la licenza del suo autore (la vedi nello store).

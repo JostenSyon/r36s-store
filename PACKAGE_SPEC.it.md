@@ -97,7 +97,7 @@ Parti da `templates/launcher-port.sh`. Cose obbligatorie:
   - `tools`: strumenti a riga di comando o a menu testuale (`dialog`), che si avviano dal menu Tools
     (es. info di sistema, backup, gestori di file, utility di rete).
   - `ports`: homebrew con interfaccia grafica (SDL2 ecc.), che compaiono nel menu Ports (es. OpenHomeNX).
-  Non sono accettati giochi commerciali o port di giochi: per quelli esiste PortMaster.
+  Non sono accettati giochi commerciali, emulatori o port di giochi esistenti: per quelli esiste PortMaster. Un gioco originale e non commerciale va bene (tipo `ports`).
 - `launcher`: nome esatto del `.sh` alla radice dello zip. `icon`: percorso esatto nello zip.
 - `version_file`: file nello zip (di solito `<id>/version.txt`) la cui **prima riga** e' la versione installata.
   Deve essere uguale a `version` del manifest (il validatore lo controlla). Vedi "Aggiornamenti".
