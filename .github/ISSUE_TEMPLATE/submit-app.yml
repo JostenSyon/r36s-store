@@ -1,0 +1,54 @@
+name: Submit an app
+description: Add your homebrew app or tool to the R36S Store (no fork, no JSON, no hashes)
+title: "Submit: "
+labels: ["app-submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in and a bot will read your latest GitHub release, build the store entry and open a pull request.
+        Before you start, make sure your release contains a zip made as described in [PACKAGE_SPEC.md](https://github.com/JostenSyon/r36s-store/blob/main/PACKAGE_SPEC.md).
+        **Not for games or game ports** (PortMaster does that), only homebrew apps and tools.
+  - type: input
+    id: repo
+    attributes:
+      label: GitHub repository
+      description: "Where your app lives, as `owner/name`. It must be public, have a license, and a release with the zip."
+      placeholder: "yourname/your-app"
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type
+      description: "`tools` = text/dialog utilities shown in the Tools menu. `ports` = graphical apps shown in the Ports menu."
+      options:
+        - tools
+        - ports
+    validations:
+      required: true
+  - type: input
+    id: description
+    attributes:
+      label: Description (English, one line)
+      description: "Max 300 characters."
+    validations:
+      required: true
+  - type: input
+    id: description_it
+    attributes:
+      label: Description in Italian (optional)
+  - type: input
+    id: zipname
+    attributes:
+      label: Zip file name (optional)
+      description: "Only if your release has more than one zip. You can use `*`, e.g. `my-app-*.zip`."
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Checks
+      options:
+        - label: It is a homebrew app or tool, not a game, ROM, BIOS or emulator of commercial games.
+          required: true
+        - label: I made it, or I have the right to distribute it, and I understand it will be tested before being accepted.
+          required: true

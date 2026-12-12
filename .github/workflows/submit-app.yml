@@ -1,0 +1,53 @@
+name: Submit app
+on:
+  issues:
+    types: [opened, edited]
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+jobs:
+  submit:
+    if: contains(github.event.issue.labels.*.name, 'app-submission')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      N: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install pillow
+      - name: Build the store entry from the release
+        run: |
+          python3 scripts/submit_app.py "$GITHUB_EVENT_PATH" > result.json
+          cat result.json
+          OK=$(jq -r .ok result.json)
+          if [ "$OK" = "true" ]; then
+            ID=$(jq -r .id result.json)
+            if python3 scripts/validate.py "apps/$ID/manifest.json" > check.txt 2>&1; then
+              echo "ok=true" >> "$GITHUB_ENV"; echo "ID=$ID" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            { echo "The automatic check found problems:"; echo; echo '```'; cat check.txt; echo '```'; } > msg.txt
+          else
+            { echo "I could not build the entry:"; echo; jq -r .message result.json; } > msg.txt
+          fi
+          echo "ok=false" >> "$GITHUB_ENV"
+      - name: Tell the author what to fix
+        if: env.ok != 'true'
+        run: |
+          echo; echo "Fix it and edit this issue: the check runs again." >> msg.txt
+          gh issue comment "$N" --body-file msg.txt
+      - name: Open the pull request
+        if: env.ok == 'true'
+        run: |
+          B="submit-$ID-$N"
+          git config user.name "r36s-store-bot"
+          git config user.email "r36s-store-bot@users.noreply.github.com"
+          git checkout -b "$B"
+          git add "apps/$ID"
+          git commit -m "Add $ID"
+          git push origin "$B"
+          printf 'Submitted through #%s. The manifest was generated from the latest release and passed the automatic check.\nThe maintainer will test the app on a real R36S before merging.\n' "$N" > body.txt
+          URL=$(gh pr create --base main --head "$B" --title "Add $ID" --body-file body.txt)
+          printf 'Thanks! The automatic check passed and I opened %s.\nThe maintainer will try the app on a real R36S and merge it. Updates will follow your GitHub releases by themselves.\n' "$URL" > msg.txt
+          gh issue comment "$N" --body-file msg.txt

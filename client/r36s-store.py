@@ -1,0 +1,572 @@
+#!/usr/bin/env python3
+"""R36S Store: client da console (python3 + dialog, solo libreria standard).
+
+Uso: python3 r36s-store.py            (menu con dialog)
+     python3 r36s-store.py list|install ID|remove ID   (da riga di comando)
+Variabili: R36S_INDEX (URL indice), R36S_ROOT (prefisso percorsi, per i test).
+"""
+import hashlib, io, json, os, subprocess, sys, urllib.parse, urllib.request, zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOCAL = os.path.join(HERE, "catalog.json")
+ONLINE = os.environ.get("R36S_ONLINE") or "https://jostensyon.github.io/r36s-store"  # base pubblica (GitHub Pages)
+# Catalogo: R36S_INDEX (prove) altrimenti online; se l'online non risponde, l'ultima copia scaricata; poi catalog.json
+# incluso nel file. SOURCE dice quale e' stato usato davvero ("online", "cache" o "built-in").
+INDEX = os.environ.get("R36S_INDEX") or (ONLINE + "/index.json")
+SOURCE = INDEX
+SOURCE_KIND = "online"
+ROOT = os.environ.get("R36S_ROOT", "")
+CFG = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store.cfg")  # lang=en|it, theme=0|1 (scritto dalla UI)
+
+
+def cfg_get(key, default=""):
+    try:
+        for line in open(CFG):
+            k, _, v = line.strip().partition("=")
+            if k == key:
+                return v
+    except OSError:
+        pass
+    return default
+
+
+LANG = os.environ.get("R36S_LANG") or cfg_get("lang", "en")
+
+
+def tr(it, en):
+    """Messaggi in italiano o inglese (default: inglese)."""
+    return it if LANG == "it" else en
+
+
+try:
+    STORE_VERSION = open(os.path.join(HERE, "store-version.txt")).read().strip() or "0"
+except OSError:
+    STORE_VERSION = "0"
+TARGETS = {"tools": "/opt/system/Tools", "ports": "/roms/ports", "root": ""}
+WHERE = {"tools": "Tools", "ports": "Ports", "root": "Ports / Tools"}
+# type "root": lo zip contiene percorsi completi (es. roms/ports/App/...). Si accettano solo questi prefissi.
+ROOT_ALLOWED = ("home/ark/", "roms/ports/", "roms/tools/")
+PROTECTED = {os.path.normpath(ROOT + "/" + d) for d in ("home", "home/ark", "roms", "roms/ports", "roms/tools")}
+STOP = PROTECTED | {os.path.normpath(ROOT + p) for p in ("/opt/system/Tools", "/roms/ports", "/roms/tools", "/opt/system", "/opt")}
+ROOT_PARENTS = {"home", "home/ark", "roms", "roms/ports", "roms/tools"}
+STATE = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store.json")
+
+
+PROGRESS = bool(os.environ.get("R36S_PROGRESS"))  # la grafica lo attiva: righe "P <percento> <testo>" su stdout
+
+
+def progress(pct, text):
+    if PROGRESS:
+        print(f"P {int(pct)} {text}", flush=True)
+
+
+def get(url, base=None, show=False, timeout=60):
+    """Scarica un URL http(s) oppure legge un file locale (percorso relativo al catalogo)."""
+    if url.startswith(("http://", "https://")):
+        req = urllib.request.Request(url, headers={"User-Agent": "r36s-store"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            total = int(r.headers.get("Content-Length") or 0)
+            buf, got = bytearray(), 0
+            while True:
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                got += len(chunk)
+                if show and total:
+                    progress(got * 85 / total, tr("Scarico %.1f / %.1f MB", "Downloading %.1f / %.1f MB") % (got / 1e6, total / 1e6))
+            return bytes(buf)
+    path = url if os.path.isabs(url) else os.path.join(base or HERE, url)
+    return open(path, "rb").read()
+
+
+def load_state():
+    try:
+        return json.load(open(STATE))
+    except Exception:
+        return {}
+
+
+def save_state(s):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    json.dump(s, open(STATE, "w"), indent=1)
+
+
+_CAT = None
+
+
+def cache_dir():
+    d = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store-cache")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def catalog():
+    """Online (con copia in cache) -> ultima copia -> catalogo incluso. Imposta SOURCE/SOURCE_KIND."""
+    global _CAT, SOURCE, SOURCE_KIND
+    if _CAT is not None:
+        return _CAT
+    cached = os.path.join(cache_dir(), "index.json")
+    tries = [(INDEX, "online")]
+    if not os.environ.get("R36S_INDEX"):
+        tries += [(cached, "cache"), (LOCAL, "built-in")]
+    err = None
+    for src, kind in tries:
+        try:
+            raw = get(src, timeout=6)
+            data = json.loads(raw)
+            if kind == "online" and src.startswith("http"):
+                open(cached, "wb").write(raw)  # per quando la rete manca
+            SOURCE, SOURCE_KIND = (INDEX if kind in ("online", "cache") else src), kind  # percorsi relativi: sempre rispetto all'online
+            _CAT = {a["id"]: a for a in data["apps"]}
+            return _CAT
+        except Exception as e:
+            err = e
+    raise RuntimeError(tr("catalogo non disponibile", "catalog unavailable") + f" ({err})")
+
+
+def desc(a):
+    """Descrizione nella lingua scelta: description_<lang> se c'e', altrimenti description (inglese)."""
+    return a.get("description_" + LANG) or a["description"]
+
+
+def resolve(u):
+    """URL/percorso assoluto di u, relativo al catalogo usato (SOURCE)."""
+    if u.startswith(("http://", "https://")) or os.path.isabs(u):
+        return u
+    if SOURCE.startswith(("http://", "https://")):
+        return urllib.parse.urljoin(SOURCE, u)
+    return os.path.join(os.path.dirname(os.path.abspath(SOURCE)), u)
+
+
+def install(app):
+    progress(0, tr("Scarico...", "Downloading..."))
+    data = get(resolve(app["url"]), show=True)
+    progress(86, tr("Controllo il file", "Checking the file"))
+    if hashlib.sha256(data).hexdigest() != app["sha256"]:
+        raise RuntimeError(tr("hash non corrisponde: installazione annullata", "hash mismatch: installation cancelled"))
+    base = (ROOT + TARGETS[app["type"]]) or ROOT or "/"
+    os.makedirs(base, exist_ok=True)
+    real = os.path.realpath(base)
+    z = zipfile.ZipFile(io.BytesIO(data))
+    files = []
+    for i in z.infolist():
+        name = i.filename
+        dest = os.path.realpath(os.path.join(base, name))
+        if os.path.commonpath([real, dest]) != real or name.startswith("/") or ".." in name.split("/"):
+            raise RuntimeError(tr(f"percorso non sicuro: {name}", f"unsafe path: {name}"))
+        if app["type"] == "root" and name.rstrip("/") not in ROOT_PARENTS and not name.startswith(ROOT_ALLOWED):
+            raise RuntimeError(tr(f"percorso non consentito: {name}", f"path not allowed: {name}"))
+        files.append(dest)
+    progress(90, tr("Copio i file", "Copying files"))
+    z.extractall(base)
+    for i, f in zip(z.infolist(), files):
+        mode = (i.external_attr >> 16) & 0o777
+        if f.endswith(".sh") or (mode & 0o111 and not i.is_dir()):
+            os.chmod(f, 0o755)
+    progress(97, tr("Aggiorno la lista", "Updating the list"))
+    s = load_state()
+    old = s.get(app["id"])
+    if old:  # aggiornamento: toglie la voce di lista e i file della versione precedente che non esistono piu'
+        unregister(old.get("gamelist") or {})
+        keep = set(files)
+        for f in sorted(old.get("files", []), reverse=True):
+            if f in keep:
+                continue
+            try:
+                if os.path.isdir(f):
+                    os.rmdir(f)  # solo se vuota
+                elif os.path.lexists(f):
+                    os.remove(f)
+            except OSError:
+                pass
+    info = register(app, base, z)
+    s[app["id"]] = {"version": app["version"], "files": files, "gamelist": info}
+    save_state(s)
+
+
+def remove(app_id):
+    s = load_state()
+    unregister(s.get(app_id, {}).get("gamelist") or {})
+    for f in sorted(s.get(app_id, {}).get("files", []), reverse=True):
+        if os.path.normpath(f) in PROTECTED:
+            continue
+        try:
+            os.remove(f) if os.path.isfile(f) else os.rmdir(f)
+        except OSError:
+            continue
+        # toglie le cartelle rimaste vuote, fermandosi alle cartelle di sistema
+        d = os.path.dirname(f)
+        while d and os.path.normpath(d) not in STOP:
+            try:
+                os.rmdir(d)
+            except OSError:
+                break
+            d = os.path.dirname(d)
+    s.pop(app_id, None)
+    save_state(s)
+
+
+def _gamelist(base):
+    import xml.etree.ElementTree as ET
+    gl = os.path.join(base, "gamelist.xml")
+    if os.path.exists(gl):
+        bak = gl + ".r36s-bak"
+        if not os.path.exists(bak):
+            open(bak, "wb").write(open(gl, "rb").read())
+        return ET, gl, ET.parse(gl)
+    return ET, gl, ET.ElementTree(ET.Element("gameList"))
+
+
+def register(app, base, z):
+    """Standard pacchetto v1: copia l'icona in images/ e aggiunge la voce a gamelist.xml.
+    Per type "root" il launcher e' un percorso completo (es. roms/ports/App/App.sh): la gamelist
+    e' quella della cartella roms/ports o roms/tools che lo contiene."""
+    launcher, icon = app.get("launcher"), app.get("icon")
+    if app["type"] not in ("tools", "ports", "root") or not launcher:
+        return {}
+    if app["type"] == "root":
+        parts = launcher.split("/")
+        if len(parts) < 3 or parts[0] != "roms" or parts[1] not in ("ports", "tools"):
+            return {}
+        base, rel = os.path.join(base, "roms", parts[1]), "/".join(parts[2:])
+    else:
+        rel = launcher
+    info = {"gamelist": None, "image": None}
+    stem = os.path.splitext(os.path.basename(rel))[0]
+    ET, gl, tree = _gamelist(base)
+    root = tree.getroot()
+    for g in root.findall("game"):  # toglie voci vecchie dello stesso percorso o dello stesso nome
+        if g.findtext("path") == "./" + rel or g.findtext("name") == app["name"]:
+            root.remove(g)
+    g = ET.SubElement(root, "game")
+    ET.SubElement(g, "path").text = "./" + rel
+    ET.SubElement(g, "name").text = app["name"]
+    ET.SubElement(g, "desc").text = desc(app)
+    ET.SubElement(g, "genre").text = "Homebrew"
+    img = os.path.join(base, "images", stem + "-image.png")
+    if icon and icon in z.namelist():
+        os.makedirs(os.path.dirname(img), exist_ok=True)
+        open(img, "wb").write(z.read(icon))
+        info["image"] = img  # creata da noi: si cancella alla rimozione
+        ET.SubElement(g, "image").text = f"./images/{stem}-image.png"
+    elif os.path.exists(img):  # immagine gia' presente (non nostra): si usa ma non si cancella
+        ET.SubElement(g, "image").text = f"./images/{stem}-image.png"
+    if hasattr(ET, "indent"):
+        ET.indent(tree)
+    tree.write(gl, encoding="utf-8", xml_declaration=False)
+    info["gamelist"], info["launcher"] = gl, rel
+    return info
+
+
+def relang():
+    """Dopo un cambio di lingua riscrive la descrizione delle app installate nelle liste di EmulationStation."""
+    cat, st, n = catalog(), load_state(), 0
+    for id_, rec in st.items():
+        info, app = rec.get("gamelist") or {}, cat.get(id_)
+        if not app or not info.get("gamelist") or not info.get("launcher") or not os.path.exists(info["gamelist"]):
+            continue
+        import xml.etree.ElementTree as ET
+        tree = ET.parse(info["gamelist"])
+        for g in tree.getroot().findall("game"):
+            if g.findtext("path") == "./" + info["launcher"]:
+                d = g.find("desc")
+                if d is None:
+                    d = ET.SubElement(g, "desc")
+                if d.text != desc(app):
+                    d.text = desc(app)
+                    n += 1
+        if hasattr(ET, "indent"):
+            ET.indent(tree)
+        tree.write(info["gamelist"], encoding="utf-8", xml_declaration=False)
+    print(f"OK:RELANG {n}")
+
+
+def unregister(info):
+    if info.get("gamelist") and os.path.exists(info["gamelist"]):
+        import xml.etree.ElementTree as ET
+        tree = ET.parse(info["gamelist"])
+        for g in tree.getroot().findall("game"):
+            if g.findtext("path") == "./" + info["launcher"]:
+                tree.getroot().remove(g)
+        if hasattr(ET, "indent"):
+            ET.indent(tree)
+        tree.write(info["gamelist"], encoding="utf-8", xml_declaration=False)
+    if info.get("image") and os.path.exists(info["image"]):
+        os.remove(info["image"])
+
+
+def where(app):
+    """Testo che spiega dove trovare l'app installata."""
+    dove = TARGETS[app["type"]] or "/roms/ports, /roms/tools, /home/ark"
+    return tr(f"Dove: {dove}\nAprila da: menu {WHERE[app['type']]} di EmulationStation", f"Location: {dove}\nOpen it from the {WHERE[app['type']]} menu in EmulationStation")
+
+
+def dialog(*args):
+    p = subprocess.run(["dialog", *args], stderr=subprocess.PIPE, text=True)
+    return p.returncode, p.stderr.strip()
+
+
+def installed_version(app, st):
+    """Versione installata. Se il manifest ha version_file, vale quello che l'app tiene aggiornato
+    da sola (anche col suo auto-updater); altrimenti il registro dello store. None = non installata."""
+    vf = app.get("version_file")
+    if vf:
+        base = (ROOT + TARGETS[app["type"]]) or ROOT or "/"
+        try:
+            v = open(os.path.join(base, vf)).readline().strip()
+            if v:
+                return v
+        except OSError:
+            pass
+    return st[app["id"]]["version"] if app["id"] in st else None
+
+
+def vkey(v):
+    import re
+    return tuple(int(x) for x in re.findall(r"\d+", v or "0"))
+
+
+def label(app, st):
+    v = installed_version(app, st)
+    if v is None:
+        return f"[ ] {app['name']} {app['version']}"
+    upd = f" (aggiorna da {v})" if vkey(v) < vkey(app["version"]) else ""
+    return f"[x] {app['name']} {app['version']}{upd}"
+
+
+def menu():
+    """Ritorna True se qualcosa e' stato installato/rimosso (serve rinfrescare EmulationStation)."""
+    cat, st = catalog(), load_state()
+    changed = False
+    while True:
+        items = [x for a in cat.values() for x in (a["id"], label(a, st))]
+        rc, choice = dialog("--backtitle", tr("R36S Store  -  A: scegli   B: esci", "R36S Store  -  A: select   B: exit"), "--title", tr("App disponibili", "Available apps"), "--ok-label", tr("Apri", "Open"), "--cancel-label", tr("Esci", "Exit"), "--menu", tr("[x] = installata", "[x] = installed"), "20", "62", "12", *items)
+        if rc != 0:
+            if changed:
+                dialog("--infobox", tr("Aggiorno la lista di EmulationStation...\n\nRiparte tra un attimo.", "Refreshing EmulationStation...\n\nIt restarts in a moment."), "7", "50")
+            return changed
+        a = cat[choice]
+        v = installed_version(a, st)
+        can_remove = choice in st
+        newer = v is not None and vkey(v) < vkey(a["version"])
+        args = ["--backtitle", "R36S Store", "--title", a["name"], "--no-label", tr("Indietro", "Back")]
+        if v is None:
+            args += ["--yes-label", tr("Installa", "Install")]
+        else:
+            args += ["--yes-label", tr("Aggiorna", "Update") if newer else tr("Reinstalla", "Reinstall")]
+            if can_remove:
+                args += ["--extra-button", "--extra-label", tr("Rimuovi", "Remove")]
+        info = f"{a['name']} - {a['author']}\n\n{desc(a)}\n\n{where(a)}\n\n"
+        info += tr("Non installata.", "Not installed.") if v is None else tr(f"Installata: {v}   Disponibile: {a['version']}", f"Installed: {v}   Available: {a['version']}")
+        rc, _ = dialog(*args, "--yesno", info, "18", "60")
+        if rc not in (0, 3):
+            continue
+        try:
+            if rc == 3:
+                remove(choice)
+                changed = True
+                dialog("--msgbox", tr("Rimosso.", "Removed."), "6", "30")
+            else:
+                dialog("--infobox", tr("Scarico e installo...\n\nAttendi, puo' richiedere qualche secondo.", "Downloading and installing...\n\nPlease wait, it may take a few seconds."), "7", "50")
+                install(a)
+                changed = True
+                dialog("--msgbox", tr(f"Installato!\n\n{where(a)}\n\nQuando esci dallo store, EmulationStation si aggiorna da solo e la trovi subito.", f"Installed!\n\n{where(a)}\n\nWhen you leave the store, EmulationStation refreshes by itself and the app is there."), "11", "60")
+        except Exception as e:
+            dialog("--msgbox", f"{tr('Errore', 'Error')}: {e}", "8", "50")
+        st = load_state()
+
+
+def icon_path(app):
+    """Percorso locale dell'icona del catalogo (icon_url): file locale oppure scaricata in cache."""
+    u = app.get("icon_url")
+    if not u:
+        return None
+    try:
+        full = resolve(u)
+        if full.startswith(("http://", "https://")):
+            dest = os.path.join(cache_dir(), f"{app['id']}-{app['version']}.png")  # per versione: icona nuova = nuovo file
+            if not os.path.exists(dest):
+                open(dest, "wb").write(get(full, timeout=8))
+            return dest
+        return full if os.path.exists(full) else None
+    except Exception:
+        return None
+
+
+def list_json():
+    """Elenco per l'interfaccia grafica: una riga JSON con tutte le app e il loro stato."""
+    cat, st = catalog(), load_state()
+    out = []
+    for a in cat.values():
+        v = installed_version(a, st)
+        status = "new" if v is None else ("update" if vkey(v) < vkey(a["version"]) else "installed")
+        out.append({"id": a["id"], "name": a["name"], "version": a["version"], "installed": v,
+                    "status": status, "author": a["author"], "description": desc(a),
+                    "type": a["type"], "license": a.get("license", ""), "where": where(a),
+                    "removable": a["id"] in st, "icon": icon_path(a)})
+    print(json.dumps(out, ensure_ascii=False))
+
+
+PORTS_FLAG = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store-ports")  # yes | no (assente = non ancora chiesto)
+
+
+def ports_state():
+    try:
+        return open(PORTS_FLAG).read().strip() or "ask"
+    except OSError:
+        return "ask"
+
+
+def ports_entry(on):
+    """Aggiunge o toglie la voce "R36S Store" in Ports: un piccolo launcher che avvia lo store vero (quello in Tools),
+    l'icona in images/ e la voce in gamelist.xml. Lo store resta uno solo, quindi si aggiorna in un posto solo."""
+    base = ROOT + "/roms/ports"
+    stub = os.path.join(base, "R36S Store.sh")
+    img = os.path.join(base, "images", "R36S Store-image.png")
+    ET, gl, tree = _gamelist(base)
+    root = tree.getroot()
+    for g in root.findall("game"):
+        if g.findtext("path") == "./R36S Store.sh":
+            root.remove(g)
+    if on:
+        target = os.environ.get("R36S_SELF", "")
+        if not target or not os.path.isfile(target):
+            raise RuntimeError(tr("percorso dello store sconosciuto", "store path unknown"))
+        q = target.replace("'", "'\\''")
+        os.makedirs(base, exist_ok=True)
+        with open(stub, "w") as f:
+            f.write("#!/bin/bash\n# Collegamento a R36S Store (creato dallo store). Il file vero e' in Tools.\n"
+                    f"S='{q}'\n"
+                    '[ -x "$S" ] || { printf "R36S Store not found: $S\\n" > /dev/tty1; sleep 4; exit 1; }\n'
+                    'exec "$S" "$@"\n')
+        os.chmod(stub, 0o755)
+        g = ET.SubElement(root, "game")
+        ET.SubElement(g, "path").text = "./R36S Store.sh"
+        ET.SubElement(g, "name").text = "R36S Store"
+        ET.SubElement(g, "desc").text = tr("Installa homebrew e strumenti su R36S con un click.", "Install homebrew and tools on R36S with one click.")
+        ET.SubElement(g, "genre").text = "Homebrew"
+        icon = os.path.join(HERE, "store-icon.png")
+        if os.path.isfile(icon):
+            os.makedirs(os.path.dirname(img), exist_ok=True)
+            open(img, "wb").write(open(icon, "rb").read())
+            ET.SubElement(g, "image").text = "./images/R36S Store-image.png"
+    else:
+        for f in (stub, img):
+            if os.path.exists(f):
+                os.remove(f)
+    if hasattr(ET, "indent"):
+        ET.indent(tree)
+    tree.write(gl, encoding="utf-8", xml_declaration=False)
+    os.makedirs(os.path.dirname(PORTS_FLAG), exist_ok=True)
+    open(PORTS_FLAG, "w").write("yes\n" if on else "no\n")
+
+
+def store_check():
+    """Controllo veloce all'avvio: c'e' uno store piu' nuovo? (OK:NEW <versione> | OK:UPTODATE | OK:NONE se offline)"""
+    try:
+        url = os.environ.get("R36S_STORE_JSON") or ONLINE + "/store.json"
+        info = json.loads(get(url, timeout=3))
+        print("OK:NEW " + info["version"] if vkey(info["version"]) > vkey(STORE_VERSION) else "OK:UPTODATE " + STORE_VERSION)
+    except Exception:
+        print("OK:NONE")
+
+
+def store_update():
+    """Aggiorna lo store stesso: legge store.json (version, url, sha256), scarica il nuovo file unico,
+    controlla l'hash e lo mette al posto di quello in uso ($R36S_SELF) con un rename (sicuro anche se
+    lo script e' in esecuzione: bash tiene aperto il vecchio file)."""
+    url = os.environ.get("R36S_STORE_JSON") or ONLINE + "/store.json"
+    self_path = os.environ.get("R36S_SELF", "")
+    info = json.loads(get(url))
+    if vkey(info["version"]) <= vkey(STORE_VERSION):
+        print("OK:UPTODATE " + STORE_VERSION)
+        return
+    if not self_path or not os.path.isfile(self_path):
+        raise RuntimeError(tr("percorso dello store sconosciuto", "store path unknown"))
+    progress(0, tr("Scarico il nuovo store...", "Downloading the new store..."))
+    data = get(info["url"], os.path.dirname(url), show=True)
+    if hashlib.sha256(data).hexdigest() != info["sha256"]:
+        raise RuntimeError(tr("hash non corrisponde: aggiornamento annullato", "hash mismatch: update cancelled"))
+    tmp = self_path + ".new"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, self_path)
+    print("OK:UPDATED " + info["version"])
+
+
+def launch_path(a):
+    """Percorso completo del launcher se l'app e' installata e il file esiste, altrimenti vuoto."""
+    l = a.get("launcher")
+    if not l:
+        return ""
+    f = os.path.join(ROOT + (TARGETS[a["type"]] or "/"), l)
+    return f if os.path.isfile(f) else ""
+
+
+def list_tsv():
+    """Come list-json ma una riga per app, campi separati da TAB (per la UI in C, senza parser JSON)."""
+    cat, st = catalog(), load_state()
+    clean = lambda x: " ".join(str(x or "").split())
+    for a in cat.values():
+        v = installed_version(a, st)
+        status = "new" if v is None else ("update" if vkey(v) < vkey(a["version"]) else "installed")
+        print("\t".join(clean(x) for x in (a["id"], a["name"], a["version"], v or "", status, a["author"],
+                                           a["type"], "1" if a["id"] in st else "0", icon_path(a) or "",
+                                           desc(a), a.get("license", ""), where(a),
+                                           launch_path(a) if a["id"] in st else "")))
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a:
+        sys.exit(77 if menu() else 0)  # 77 = il lanciatore riavvia EmulationStation
+    elif a[0] == "list":
+        for x in catalog().values():
+            print(x["id"], x["version"], "-", desc(x))
+    elif a[0] == "relang":
+        try:
+            relang()
+        except Exception as e:
+            print(f"{tr('ERRORE', 'ERROR')}: {e}", file=sys.stderr)
+            sys.exit(1)
+    elif a[0] == "source":
+        catalog()
+        print(SOURCE_KIND)
+    elif a[0] == "list-tsv":
+        list_tsv()
+    elif a[0] == "list-json":
+        list_json()
+    elif a[0] == "store-check":
+        store_check()
+    elif a[0] == "ports":
+        try:
+            if len(a) > 1 and a[1] in ("on", "off"):
+                ports_entry(a[1] == "on")
+            elif len(a) > 1 and a[1] == "no":  # "non chiedermelo piu'"
+                os.makedirs(os.path.dirname(PORTS_FLAG), exist_ok=True)
+                open(PORTS_FLAG, "w").write("no\n")
+            print("OK:" + ports_state())
+        except Exception as e:
+            print(f"{tr('ERRORE', 'ERROR')}: {e}", file=sys.stderr)
+            sys.exit(1)
+    elif a[0] == "store-update":
+        try:
+            store_update()
+        except Exception as e:
+            print(f"{tr('ERRORE', 'ERROR')}: {e}", file=sys.stderr)
+            sys.exit(1)
+    elif a[0] in ("install", "remove"):
+        try:
+            if a[0] == "install":
+                cat = catalog()
+                if a[1] not in cat:
+                    raise RuntimeError(tr(f"app non trovata: {a[1]}", f"app not found: {a[1]}"))
+                install(cat[a[1]])
+            else:
+                remove(a[1])
+            print("ok")
+        except Exception as e:  # messaggio breve per l'interfaccia, senza traceback
+            print(f"{tr('ERRORE', 'ERROR')}: {e}", file=sys.stderr)
+            sys.exit(1)

@@ -1,0 +1,38 @@
+name: Aggiorna app
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+concurrency: update-apps
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: upd
+        run: |
+          python3 scripts/update_apps.py > updated.txt
+          cat updated.txt
+          echo "n=$(wc -l < updated.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: Valida i manifest aggiornati
+        if: steps.upd.outputs.n != '0'
+        run: python3 scripts/validate.py
+      - name: PR e merge
+        if: steps.upd.outputs.n != '0'
+        run: |
+          B="auto-update-$(date +%Y%m%d%H%M)"
+          git config user.name "r36s-store-bot"
+          git config user.email "r36s-store-bot@users.noreply.github.com"
+          git checkout -b "$B"
+          git add apps
+          git commit -m "Aggiorna app: $(paste -sd, updated.txt)"
+          git push origin "$B"
+          gh pr create --base main --head "$B" --title "Aggiorna app: $(paste -sd, updated.txt)" --body "Aggiornamento automatico da release di GitHub. Hash e versione verificati da validate.py."
+          gh pr merge "$B" --squash --delete-branch
+          gh workflow run deploy.yml

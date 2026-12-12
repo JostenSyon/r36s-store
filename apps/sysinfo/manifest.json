@@ -1,0 +1,16 @@
+{
+  "id": "sysinfo",
+  "name": "System Info ++",
+  "version": "1.1.0",
+  "description": "Live CPU (per core), frequency, temperature, governors, RAM, GPU, disks, battery, network, OS version and build. Close with A or B.",
+  "description_it": "CPU per core, frequenza, temperatura, governor, RAM, GPU, dischi, batteria, rete, versione del sistema e build, in tempo reale. Si chiude con A o B.",
+  "author": "JostenSyon",
+  "type": "tools",
+  "launcher": "System Info ++.sh",
+  "icon": "sysinfo/icon.png",
+  "version_file": "sysinfo/version.txt",
+  "url": "https://github.com/JostenSyon/r36s-store/releases/download/sysinfo-v1.1.0/sysinfo-1.1.0.zip",
+  "sha256": "00b86e867d0d3b9129a895f0e37e7354d2cd18e1007ea109b5bbec14fb0a4da2",
+  "license": "MIT",
+  "source": "https://github.com/JostenSyon/r36s-store"
+}
