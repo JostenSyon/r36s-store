@@ -14,22 +14,26 @@ their authors' own GitHub Releases, checked with a sha256.
 
 The store updates itself from **Settings** (Start button). It can also add a shortcut in **Ports**.
 
-## Add your app
+## Publish your app
 
-**Easiest:** publish a zip in a GitHub Release, then open *Issues > New issue > Submit an app* and fill in the form. A bot builds the entry for you and opens the pull request.
+**What is accepted:** homebrew apps and tools for the R36S. No games, ROMs, BIOS files or emulators of commercial games (PortMaster does that).
 
-Or, by hand:
+**The minimum you need:**
+- a public GitHub repo with a license, and a **GitHub Release** with your app as a `.zip`;
+- the app already compiled for aarch64 Linux (the store builds nothing);
+- in the zip: one `.sh` launcher at the root, and one folder next to it with `icon.png` and `version.txt` (first line = the version);
+- a one-line description in English.
 
-1. Pick a type: `tools` (text apps, shown in Tools) or `ports` (graphical apps, shown in Ports). No games.
-2. Publish your app as a zip in a **GitHub Release** of your repo and compute its sha256.
-3. Fork this repository, add `apps/<id>/manifest.json` and `apps/<id>/icon.png`, and open a **pull request**.
+Pick a type: `tools` for text/dialog apps (shown in the Tools menu) or `ports` for graphical apps (shown in the Ports menu).
 
-Details: **[CONTRIBUTING.md](CONTRIBUTING.md)** and the package format in **[PACKAGE_SPEC.md](PACKAGE_SPEC.md)**.
+**Then send it, one of two ways:**
+- **Easy:** open [Issues > New issue > Submit an app](https://github.com/JostenSyon/r36s-store/issues/new?template=submit-app.yml) and fill in your repo, type and description. A bot builds the entry and opens the pull request for you.
+- **By hand:** fork this repository, add `apps/<id>/manifest.json` and `apps/<id>/icon.png`, and open a pull request.
 
-A check runs automatically on the pull request (fields, hash, dangerous paths, suspicious script patterns).
-If it passes, the maintainer tries the app on a real R36S and merges. About a minute later it is in the store.
+An automatic check runs on it (fields, hash, dangerous paths, suspicious script patterns). If it passes, I try the app on a real R36S and merge it.
+About a minute later it is in the store. Approvals are manual for now. Later releases of your app are picked up automatically.
 
-Approvals are manual for now.
+Example zip layout, manifest examples and every detail: **[CONTRIBUTING.md](CONTRIBUTING.md)**. Full package format: **[PACKAGE_SPEC.md](PACKAGE_SPEC.md)**.
 
 ## Notes for the maintainer
 
