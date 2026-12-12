@@ -49,7 +49,7 @@ static SDL_Renderer *ren;
 static TTF_Font *f_small, *f_norm, *f_med, *f_big;
 static int changed = 0;
 
-/* Temi: 0 = verde acqua (default), 1 = neon (nero, viola e azzurro, dal logo). Si cambia con Sinistra
+/* Temi: 0 = verde acqua, 1 = neon (default) (nero, viola e azzurro, dal logo). Si cambia con Sinistra
  * nella lista; la scelta e' salvata in <HOME>/.r36s-store-theme. */
 static SDL_Color C_BG, C_CARD, C_BORDER, C_SEL, C_SELB, C_TEXT, C_DIM, C_BAR, C_GOLD, C_GREEN, C_BTN, C_BTNT;
 static int theme = 0;
@@ -161,11 +161,12 @@ static const char *cfg_file(char *buf, size_t n) {
 /* impostazioni in <HOME>/.r36s-store.cfg: righe lang=en|it e theme=0|1 (lette anche dal client python) */
 static void load_cfg(void) {
     char f[PATH_MAX], line[128];
-    int t = 0, lg = 0;
+    int t = 1, lg = 0; /* tema predefinito: neon */
     FILE *fp = fopen(cfg_file(f, sizeof f), "r");
     if (fp) {
         while (fgets(line, sizeof line, fp)) {
             if (!strncmp(line, "lang=it", 7)) lg = 1;
+            if (!strncmp(line, "theme=0", 7)) t = 0;
             if (!strncmp(line, "theme=1", 7)) t = 1;
         }
         fclose(fp);

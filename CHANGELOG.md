@@ -1,5 +1,8 @@
 # Changelog
 
+## Store 1.4.1
+- Il tema neon e' ora quello predefinito (chi ha gia' scelto un tema lo mantiene).
+
 ## Store 1.4.0
 - Voce "R36S Store" anche in Ports: all'avvio chiede una volta (si cambia in Impostazioni > Mostra in Ports). In Ports c'e' solo un collegamento che avvia lo store vero (quello in Tools), con icona e voce in gamelist.xml.
 - All'avvio controlla (3 s al massimo) se c'e' uno store piu' nuovo e propone di aggiornarlo.

@@ -26,7 +26,7 @@ Programma SDL2 in C (circa 500 righe), 640x480. Disegna soltanto: i dati vengono
 
 ## Temi e schermata di avvio
 
-- Due temi: verde acqua (default) e neon (nero, viola e azzurro, dal logo). In lista **Sinistra** apre Impostazioni, dove si cambia il tema (`R36S_THEME=0|1` per le prove). I colori sono in `apply_theme()`.
+- Due temi: neon (default: nero, viola e azzurro, dal logo) e verde acqua. In lista **Sinistra** apre Impostazioni, dove si cambia il tema (`R36S_THEME=0|1` per le prove). I colori sono in `apply_theme()`.
 - Il logo si mostra anche **in uscita** per 1 s, col messaggio "A presto" (o "Aggiorno EmulationStation..." se e' cambiato qualcosa, "Avvio..." con Avvia).
 - All'avvio si mostra `splash-logo.png` (340x340, da `ui/assets/`) su nero con "Carico il catalogo..." per almeno 1,2 s;
   `R36S_UI_SPLASH=1` (o `2` per la versione "uscita") con `R36S_UI_SHOT` salva la schermata di avvio. `ui/assets/icon.png` (256x256) e' l'icona dello store.
