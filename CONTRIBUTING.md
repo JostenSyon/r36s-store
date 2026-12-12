@@ -20,6 +20,10 @@ my-app/
     my-app-binary      <- everything else
 ```
 
+Real examples to read:
+- [`apps/sysinfo/manifest.json`](apps/sysinfo/manifest.json): a **tools** app (text screen), in the standard format. Copy this one.
+- [`apps/openhomenx/manifest.json`](apps/openhomenx/manifest.json): a graphical app that shows up in **Ports**. It uses the older `root` layout, so use its fields as a reference but not its zip paths: follow the structure above.
+
 ## 1. Prepare the zip
 Follow [PACKAGE_SPEC.md](PACKAGE_SPEC.md). In short:
 - a launcher `.sh` at the root of the zip;
