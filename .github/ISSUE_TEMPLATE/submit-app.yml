@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Fill this in and a bot will read your latest GitHub release, build the store entry and open a pull request.
-        Before you start, make sure your release contains a zip made as described in [PACKAGE_SPEC.md](https://github.com/JostenSyon/r36s-store/blob/main/PACKAGE_SPEC.md).
+        Requirements and an example of the zip: [CONTRIBUTING.md](https://github.com/JostenSyon/r36s-store/blob/main/CONTRIBUTING.md). Full format: [PACKAGE_SPEC.md](https://github.com/JostenSyon/r36s-store/blob/main/PACKAGE_SPEC.md).
         **Not for games or game ports** (PortMaster does that), only homebrew apps and tools.
   - type: input
     id: repo

@@ -2,6 +2,24 @@
 
 Only **homebrew apps and tools** (no games: PortMaster does that). You do not need to touch the store's code.
 
+## Requirements at a glance
+- **What is accepted:** homebrew apps and tools for the R36S. No games, ROMs, BIOS files or emulators of commercial games (PortMaster covers those).
+- **Your repo:** public, with a license, and a GitHub Release with the app as a `.zip`.
+- **Already compiled** for aarch64 Linux: the store builds nothing.
+- **Type:** `tools` = text/dialog apps (Tools menu), `ports` = graphical apps (Ports menu).
+- **A one-line English description** (max 300 characters). An Italian one is optional.
+- **The app is tried on a real R36S** by the maintainer before it is accepted.
+
+What the zip looks like (example, an app called "My App" with id `my-app`):
+
+```
+My App.sh              <- the launcher, at the root (this is the name users see)
+my-app/
+    icon.png           <- required
+    version.txt        <- first line: 1.0.0
+    my-app-binary      <- everything else
+```
+
 ## 1. Prepare the zip
 Follow [PACKAGE_SPEC.md](PACKAGE_SPEC.md). In short:
 - a launcher `.sh` at the root of the zip;
