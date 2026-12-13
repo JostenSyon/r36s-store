@@ -1,7 +1,7 @@
 {
   "id": "openhomenx",
   "name": "OpenHomeNX",
-  "version": "0.3.8",
+  "version": "0.3.9.1",
   "description": "Manage boxes, banks, saves and pokedex of Pokemon games, with covers, backups and sync. Native OpenHome/pkHouse port for R36S.",
   "description_it": "Gestisci box, banche, save e pokedex dei giochi Pokemon con cover, backup e sync. Port di OpenHome/pkHouse per R36S.",
   "author": "JostenSyon",
@@ -9,8 +9,8 @@
   "launcher": "roms/ports/OpenHomeNX.sh",
   "icon": "roms/ports/openhomenx/screenshot.png",
   "version_file": "roms/ports/openhomenx/version.txt",
-  "url": "https://github.com/JostenSyon/OpenHomeNX/releases/download/v0.3.8/OpenHomeNX-port-v0.3.8.zip",
-  "sha256": "47462e657c7ea9890a2abe185f52c609061c7417ad8b7db3241e55af155278dc",
+  "url": "https://github.com/JostenSyon/OpenHomeNX/releases/download/v0.3.9.1/OpenHomeNX-port-v0.3.9.1.zip",
+  "sha256": "1ba27d0e7fc10a7f4d67153dcb19417782d79607e276e58b67680ff365f61b83",
   "license": "GPL-3.0",
   "source": "https://github.com/JostenSyon/OpenHomeNX",
   "auto_update": {
