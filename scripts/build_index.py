@@ -1,8 +1,28 @@
 #!/usr/bin/env python3
 """Genera site/index.json (e una pagina minima) da apps/*/manifest.json."""
-import glob, json, os, html
+import fnmatch, glob, json, os, html, re, subprocess
 
 import shutil
+
+
+def downloads(m):
+    """Somma dei download GitHub dei file dell'app (tutte le release del repo dell'autore). None se non si sa."""
+    au = m.get("auto_update") or {}
+    mt = re.match(r"https://github\.com/([^/]+/[^/]+)/releases/download/[^/]+/([^/]+)$", m.get("url", ""))
+    repo = au.get("repo") or (mt.group(1) if mt else None)
+    pattern = au.get("asset") or (mt.group(2) if mt else None)
+    if not repo or not pattern:
+        return None
+    out = subprocess.run(["gh", "api", f"repos/{repo}/releases?per_page=100"], capture_output=True, text=True)
+    if out.returncode:
+        print(f"# download di {m['id']}: non letti ({out.stderr.strip()[:80]})")
+        return None
+    try:
+        return sum(a["download_count"] for r in json.loads(out.stdout) for a in r.get("assets", [])
+                   if fnmatch.fnmatch(a["name"], pattern))
+    except Exception:
+        return None
+
 apps = []
 os.makedirs("site/icons", exist_ok=True)
 for p in sorted(glob.glob("apps/*/manifest.json")):
@@ -11,6 +31,9 @@ for p in sorted(glob.glob("apps/*/manifest.json")):
     if os.path.exists(ic):
         shutil.copy(ic, f"site/icons/{m['id']}.png")
         m["icon_url"] = f"icons/{m['id']}.png"  # relativo all'index.json
+    n = downloads(m)
+    if n is not None:
+        m["downloads"] = n
     apps.append(m)
 json.dump({"version": 1, "apps": apps}, open("site/index.json", "w"), indent=1, ensure_ascii=False)
 

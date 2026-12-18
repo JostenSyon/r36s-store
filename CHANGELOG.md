@@ -1,5 +1,12 @@
 # Changelog
 
+## Store 1.4.4
+- Nel dettaglio di ogni app compare il numero di download dei suoi file su GitHub (si aggiorna ogni giorno; conta anche i download fatti fuori dallo store).
+- Lista app piu' larga: il nome e' sempre intero e la versione si accorcia se serve (es. 2026.12.16-80 -> 26.12.16).
+- Versione, licenza e sviluppatore non escono piu' dallo schermo: se il testo e' lungo si accorcia con "...". La licenza puo' essere piu' lunga.
+- Nuova app nel catalogo: Free Hunt 1943.
+- Lo script degli aggiornamenti automatici toglie i prefissi non numerici dai tag delle release (beta-2026.12.16-80 -> 2026.12.16-80).
+
 ## Store 1.4.3
 - Quando un'app ha un aggiornamento, lo stato dice solo "Aggiornabile" (prima la versione lunga usciva dallo schermo).
 - La domanda "Aggiornare ...?" mostra anche la versione installata e quella nuova (es. 1.0 -> 1.0.0.1).
