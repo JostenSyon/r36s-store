@@ -22,7 +22,7 @@ jobs:
           echo "n=$(wc -l < updated.txt | tr -d ' ')" >> "$GITHUB_OUTPUT"
       - name: Valida i manifest aggiornati
         if: steps.upd.outputs.n != '0'
-        run: python3 scripts/validate.py
+        run: python3 scripts/validate.py $(git diff --name-only -- 'apps/*/manifest.json')
       - name: PR e merge
         if: steps.upd.outputs.n != '0'
         run: |
