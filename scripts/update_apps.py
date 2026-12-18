@@ -46,7 +46,7 @@ def main():
             print(f"# {m['id']}: nessuna release con un file '{pattern}'", file=sys.stderr)
             continue
         tag, asset = found
-        version = tag.lstrip("v")
+        version = re.sub(r"^\D+", "", tag) or tag   # toglie il prefisso non numerico ("v1.2" -> "1.2", "beta-2026.12.16-80" -> "2026.12.16-80")
         if ver(version) <= ver(m["version"]):
             print(f"# {m['id']}: gia' aggiornato ({m['version']})", file=sys.stderr)
             continue
