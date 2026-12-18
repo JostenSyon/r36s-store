@@ -8,7 +8,7 @@ dalle Release GitHub dei loro autori, controllate con sha256.
 
 ## Installazione
 
-1. Scarica `R36S-Store.sh` dall'[ultima release dello store](https://github.com/JostenSyon/r36s-store/releases?q=store-v).
+1. Scarica `R36S-Store.sh` dall'[ultima release dello store](https://github.com/JostenSyon/r36s-store/releases/latest/download/R36S-Store.sh).
 2. Copialo nella cartella `tools` della scheda SD (`roms/tools`).
 3. Sulla console apri **Tools > R36S Store**. Si decomprime da solo, scarica il catalogo e basta.
 

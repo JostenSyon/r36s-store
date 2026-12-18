@@ -9,7 +9,7 @@ Installazione: copia il file nella cartella "tools" della SD, poi Tools -> R36S 
 """
 import glob, hashlib, io, json, os, shutil, sys, tarfile, zipfile
 
-STORE_VERSION = "1.4.1"  # versione dello store stesso (client + UI)
+STORE_VERSION = "1.4.2"  # versione dello store stesso (client + UI)
 WITH_DEMO = "--with-demo" in sys.argv
 
 files = {}  # nome nel tar -> bytes
