@@ -15,8 +15,8 @@ What the zip looks like (example, an app called "My App" with id `my-app`):
 ```
 My App.sh              <- the launcher, at the root (this is the name users see)
 my-app/
-    icon.png           <- required
-    version.txt        <- first line: 1.0.0
+    icon.png           <- optional (preview in EmulationStation)
+    version.txt        <- optional (first line: 1.0.0)
     my-app-binary      <- everything else
 ```
 
@@ -27,7 +27,7 @@ Real examples to read:
 ## 1. Prepare the zip
 Follow [PACKAGE_SPEC.md](PACKAGE_SPEC.md). In short:
 - a launcher `.sh` at the root of the zip;
-- one folder `<id>/` with `icon.png` (required) and `version.txt` (first line = the version);
+- your files in a folder `<id>/`. `icon.png` and `version.txt` (first line = the version) are optional but nice to have: without `version.txt` the store uses the release tag as the version;
 - choose the type: `tools` (text/dialog apps, shown in the Tools menu) or `ports` (graphical apps, shown in the Ports menu).
 
 ## 2. Publish the zip

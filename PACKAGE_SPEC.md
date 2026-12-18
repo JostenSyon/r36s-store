@@ -30,8 +30,8 @@ Commercial games, emulators of games and ports of existing games are not accepte
 ```
 <App Name>.sh          <- launcher, AT THE ROOT of the zip (a readable name: it is what the user sees)
 <id>/                  <- everything else (binaries, data, libraries)
-    icon.png           <- icon shown in EmulationStation (required)
-    version.txt        <- first line = the version (see "Updates")
+    icon.png           <- icon shown in EmulationStation (optional)
+    version.txt        <- first line = the version (optional, see "Updates")
     ...
 ```
 
@@ -84,8 +84,8 @@ There are two, and both are PNG:
 }
 ```
 
-Required: `id`, `name`, `version`, `description`, `author`, `type`, `launcher`, `icon`, `url`, `sha256`, `license`, `source`.
-Optional: `description_<lang>` (e.g. `description_it`), `version_file`, `auto_update`.
+Required: `id`, `name`, `version`, `description`, `author`, `type`, `launcher`, `url`, `sha256`, `license`, `source`.
+Optional: `description_<lang>` (e.g. `description_it`), `icon`, `version_file`, `auto_update`.
 
 - `description`: **in English** (the default language of the store), max 300 characters. Other languages are optional (`description_it`): users whose store is in that language see them.
 - `id`: only `a-z`, `0-9`, `-` (2-41 characters); it must be the same as the folder name `apps/<id>/` and the folder inside the zip.
