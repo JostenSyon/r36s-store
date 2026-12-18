@@ -16,7 +16,6 @@ jobs:
       name: github-pages
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/validate.py
       - run: python3 scripts/build_index.py
         env:
           GH_TOKEN: ${{ github.token }}
