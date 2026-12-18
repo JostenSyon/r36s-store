@@ -1,5 +1,10 @@
 # Changelog
 
+## Store 1.4.2
+- Se lo zip di un'app non ha l'icona, per EmulationStation si usa quella del catalogo.
+- Per gli autori: `icon.png` e `version.txt` nello zip sono facoltativi (senza `version.txt` si usa il tag della release).
+- Nuova app nel catalogo: DavMP3.
+
 ## Store 1.4.1
 - Il tema neon e' ora quello predefinito (chi ha gia' scelto un tema lo mantiene).
 
