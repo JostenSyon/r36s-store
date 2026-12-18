@@ -252,6 +252,11 @@ def register(app, base, z):
         ET.SubElement(g, "image").text = f"./images/{stem}-image.png"
     elif os.path.exists(img):  # immagine gia' presente (non nostra): si usa ma non si cancella
         ET.SubElement(g, "image").text = f"./images/{stem}-image.png"
+    elif icon_path(app):  # lo zip non ha l'icona: si usa quella del catalogo
+        os.makedirs(os.path.dirname(img), exist_ok=True)
+        open(img, "wb").write(open(icon_path(app), "rb").read())
+        info["image"] = img
+        ET.SubElement(g, "image").text = f"./images/{stem}-image.png"
     if hasattr(ET, "indent"):
         ET.indent(tree)
     tree.write(gl, encoding="utf-8", xml_declaration=False)

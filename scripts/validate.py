@@ -125,8 +125,6 @@ def check(path):
                 raw = z.read(ic)
                 if raw[:8] != b"\x89PNG\r\n\x1a\n" or len(raw) > 512 * 1024:
                     errs.append("icon: not a valid PNG or larger than 512 KB")
-        else:
-            errs.append("missing icon (required, PNG, max 512 KB)")
     if not any(i.filename.endswith(".sh") for i in z.infolist()):
         errs.append("warning: no .sh file in the zip (intended?)")
     return errs
