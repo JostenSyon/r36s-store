@@ -15,6 +15,7 @@
 #include <SDL_ttf.h>
 #include <SDL_image.h>
 #include <stdio.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #include <libgen.h>
@@ -26,17 +27,18 @@
 #define MAX_APPS 64
 #define LIST_X 14
 #define LIST_Y 48
-#define LIST_W 190
+#define LIST_W 206
 #define ROW_H 34
 #define VISIBLE 11
-#define CARD_X 218
+#define CARD_X 234
 #define CARD_Y 48
-#define CARD_W 408
+#define CARD_W 392
 #define CARD_H 396
 
 typedef struct {
     char id[48], name[64], version[32], installed[32], status[16], author[48], type[16];
-    char icon[512], desc[512], license[32], where[160], launch[512];
+    char icon[512], desc[512], license[64], where[160], launch[512];
+    long downloads; /* -1 se non si sa */
     int removable;
     SDL_Texture *tex;
     int tex_tried;
@@ -71,7 +73,7 @@ static void apply_theme(int t) {
 /* ---------- lingua e impostazioni ---------- */
 
 enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
-       T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_REMOVE, T_LAUNCH, T_NOAPPS,
+       T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
        T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_HINT_SET,
@@ -95,6 +97,7 @@ static const char *STR[T_COUNT][2] = {
     [T_STATE] = {"Status", "Stato"},
     [T_NOT_INST] = {"Not installed", "Non installata"},
     [T_INST] = {"Installed", "Installata"},
+    [T_DOWNLOADS] = {"Downloads", "Download"},
     [T_UPD_NOW] = {"Update Available", "Aggiornabile"},
     [T_LICENSE] = {"License", "Licenza"},
     [T_REMOVE] = {"Remove", "Rimuovi"},
@@ -343,10 +346,10 @@ static void load_apps(void) {
     char line[2048];
     while (napp < MAX_APPS && fgets(line, sizeof line, p)) {
         line[strcspn(line, "\r\n")] = 0;
-        char *f[13] = {0};
+        char *f[14] = {0};
         char *cur = line;
         int k = 0;
-        while (k < 13) {
+        while (k < 14) {
             f[k++] = cur;
             char *t = strchr(cur, '\t');
             if (!t) break;
@@ -369,6 +372,7 @@ static void load_apps(void) {
         if (k > 10) snprintf(a->license, sizeof a->license, "%s", f[10]);
         if (k > 11) snprintf(a->where, sizeof a->where, "%s", f[11]);
         if (k > 12) snprintf(a->launch, sizeof a->launch, "%s", f[12]);
+        a->downloads = (k > 13 && f[13][0]) ? atol(f[13]) : -1;
         napp++;
     }
     pclose(p);
@@ -441,9 +445,20 @@ static void draw_screen(State *st) {
         if (a->installed[0]) fill(LIST_X + 8, y + 11, 8, 8, strcmp(a->status, "update") == 0 ? C_GOLD : C_GREEN);
         char nm[80];
         snprintf(nm, sizeof nm, "%s", a->name);
-        fit(f_norm, nm, LIST_W - 28 - 50);
+        fit(f_norm, nm, LIST_W - 32);   /* il nome e' sempre intero (se ci sta) */
         draw_text(f_norm, nm, LIST_X + 24, y + 6, C_TEXT, 0);
-        draw_text(f_small, a->version, LIST_X + LIST_W - 8, y + 9, C_DIM, 1);
+        /* la versione prende lo spazio che resta: se non ci sta si toglie il suffisso (dopo l'ultimo '-' o '+'), se ancora non ci sta non si mostra (c'e' nel dettaglio) */
+        char vb[40];
+        snprintf(vb, sizeof vb, "%s", a->version);
+        int vroom = LIST_W - 24 - text_w(f_norm, nm) - 16;
+        if (text_w(f_small, vb) > vroom && strlen(vb) > 5 && vb[0] == '2' && vb[1] == '0' && isdigit((unsigned char)vb[2]) && isdigit((unsigned char)vb[3]) && vb[4] == '.')
+            memmove(vb, vb + 2, strlen(vb + 2) + 1);   /* versione a data: 2026.12.16-80 -> 26.12.16-80 */
+        if (text_w(f_small, vb) > vroom) {
+            char *cut = strrchr(vb, '-');
+            if (!cut) cut = strrchr(vb, '+');
+            if (cut && cut != vb) *cut = 0;
+        }
+        if (text_w(f_small, vb) <= vroom) draw_text(f_small, vb, LIST_X + LIST_W - 8, y + 9, C_DIM, 1);
     }
     if (st->top > 0) draw_text(f_small, "^", LIST_X + LIST_W / 2, LIST_Y - 16, C_DIM, 0);
     if (st->top + VISIBLE < napp) draw_text(f_small, "v", LIST_X + LIST_W / 2, LIST_Y + VISIBLE * ROW_H - 2, C_DIM, 0);
@@ -474,6 +489,7 @@ static void draw_screen(State *st) {
         int yy = ty + 58;
         draw_text(f_small, L(T_VERSION), tx, yy, C_DIM, 0);
         snprintf(v, sizeof v, "%s", a->version);
+        fit(f_norm, v, maxw - 92);
         draw_text(f_norm, v, tx + 92, yy - 2, C_TEXT, 0);
         yy += 22;
         draw_text(f_small, L(T_DEVELOPER), tx, yy, C_DIM, 0);
@@ -490,9 +506,19 @@ static void draw_screen(State *st) {
         if (a->license[0]) {
             yy += 22;
             draw_text(f_small, L(T_LICENSE), tx, yy, C_DIM, 0);
-            draw_text(f_norm, a->license, tx + 92, yy - 2, C_TEXT, 0);
+            snprintf(v, sizeof v, "%s", a->license);
+            fit(f_norm, v, maxw - 92);
+            draw_text(f_norm, v, tx + 92, yy - 2, C_TEXT, 0);
         }
-        draw_wrapped(f_norm, a->desc, CARD_X + 14, iy + 128 + 22, CARD_W - 28, 7, C_TEXT);
+        if (a->downloads >= 0) {   /* download dei file su GitHub (di tutti, non solo dello store) */
+            yy += 22;
+            draw_text(f_small, L(T_DOWNLOADS), tx, yy, C_DIM, 0);
+            snprintf(v, sizeof v, "%ld", a->downloads);
+            draw_text(f_norm, v, tx + 92, yy - 2, C_TEXT, 0);
+        }
+        int dy = iy + 128 + 22;   /* la descrizione sta sotto l'ultima riga delle informazioni */
+        if (yy + 28 > dy) dy = yy + 28;
+        draw_wrapped(f_norm, a->desc, CARD_X + 14, dy, CARD_W - 28, 7, C_TEXT);
 
         /* pulsanti, da sinistra: Avvia, azione principale, Rimuovi */
         int kinds[3], n = buttons(a, kinds);

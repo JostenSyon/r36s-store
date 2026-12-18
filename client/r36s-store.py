@@ -409,7 +409,7 @@ def list_json():
         out.append({"id": a["id"], "name": a["name"], "version": a["version"], "installed": v,
                     "status": status, "author": a["author"], "description": desc(a),
                     "type": a["type"], "license": a.get("license", ""), "where": where(a),
-                    "removable": a["id"] in st, "icon": icon_path(a)})
+                    "removable": a["id"] in st, "icon": icon_path(a), "downloads": a.get("downloads")})
     print(json.dumps(out, ensure_ascii=False))
 
 
@@ -520,7 +520,7 @@ def list_tsv():
         print("\t".join(clean(x) for x in (a["id"], a["name"], a["version"], v or "", status, a["author"],
                                            a["type"], "1" if a["id"] in st else "0", icon_path(a) or "",
                                            desc(a), a.get("license", ""), where(a),
-                                           launch_path(a) if a["id"] in st else "")))
+                                           launch_path(a) if a["id"] in st else "", a.get("downloads", ""))))
 
 
 if __name__ == "__main__":
