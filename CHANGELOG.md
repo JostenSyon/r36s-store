@@ -1,5 +1,11 @@
 # Changelog
 
+## Store 1.4.3
+- Quando un'app ha un aggiornamento, lo stato dice solo "Aggiornabile" (prima la versione lunga usciva dallo schermo).
+- La domanda "Aggiornare ...?" mostra anche la versione installata e quella nuova (es. 1.0 -> 1.0.0.1).
+- Testo italiano piu' chiaro dopo l'installazione: "Comparira' in EmulationStation quando esci dallo store".
+- Nuova app nel catalogo: Pulso 36 (fork con traduzione italiana).
+
 ## Store 1.4.2
 - Se lo zip di un'app non ha l'icona, per EmulationStation si usa quella del catalogo.
 - Per gli autori: `icon.png` e `version.txt` nello zip sono facoltativi (senza `version.txt` si usa il tag della release).

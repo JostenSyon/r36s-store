@@ -95,7 +95,7 @@ static const char *STR[T_COUNT][2] = {
     [T_STATE] = {"Status", "Stato"},
     [T_NOT_INST] = {"Not installed", "Non installata"},
     [T_INST] = {"Installed", "Installata"},
-    [T_UPD_NOW] = {"Update available (now %s)", "Aggiornamento (ora %s)"},
+    [T_UPD_NOW] = {"Update Available", "Aggiornabile"},
     [T_LICENSE] = {"License", "Licenza"},
     [T_REMOVE] = {"Remove", "Rimuovi"},
     [T_LAUNCH] = {"Launch", "Avvia"},
@@ -115,7 +115,7 @@ static const char *STR[T_COUNT][2] = {
     [T_INSTALLING] = {"Installing...", "Installo..."},
     [T_REMOVED_OK] = {"Removed", "Rimossa"},
     [T_INSTALLED_OK] = {"Installed", "Installata"},
-    [T_SEE_ES] = {"It shows up in EmulationStation when you leave", "Si vede in EmulationStation all'uscita"},
+    [T_SEE_ES] = {"It shows up in EmulationStation when you leave", "Comparirà in EmulationStation quando esci dallo store"},
     [T_WRONG] = {"Something went wrong", "Qualcosa e' andato storto"},
     [T_CHECK_NET] = {"Check the network and try again", "Controlla la rete e riprova"},
     [T_SETTINGS] = {"Settings", "Impostazioni"},
@@ -483,8 +483,9 @@ static void draw_screen(State *st) {
         yy += 22;
         draw_text(f_small, L(T_STATE), tx, yy, C_DIM, 0);
         if (!a->installed[0]) snprintf(v, sizeof v, "%s", L(T_NOT_INST));
-        else if (strcmp(a->status, "update") == 0) snprintf(v, sizeof v, L(T_UPD_NOW), a->installed);
+        else if (strcmp(a->status, "update") == 0) snprintf(v, sizeof v, "%s", L(T_UPD_NOW));
         else snprintf(v, sizeof v, "%s", L(T_INST));
+        fit(f_norm, v, maxw - 92);
         draw_text(f_norm, v, tx + 92, yy - 2, !a->installed[0] ? C_TEXT : strcmp(a->status, "update") == 0 ? C_GOLD : C_GREEN, 0);
         if (a->license[0]) {
             yy += 22;
@@ -595,7 +596,10 @@ static void do_action(State *st, int remove_it) {
 
     char q[160];
     snprintf(q, sizeof q, remove_it ? L(T_Q_REMOVE) : strcmp(apps[st->sel].status, "update") == 0 ? L(T_Q_UPDATE) : L(T_Q_INSTALL), name);
-    if (!confirm(st, q, remove_it ? L(T_FILES_DEL) : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES))) return;
+    char vv[96];
+    int upd = !remove_it && strcmp(a->status, "update") == 0;
+    snprintf(vv, sizeof vv, "%s  ->  %s", a->installed, a->version);   // aggiornamento: dalla versione installata alla nuova
+    if (!confirm(st, q, remove_it ? L(T_FILES_DEL) : upd ? vv : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES))) return;
     g_st = st;
     draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 0, name);
     int rc = run_client(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING));
