@@ -1,7 +1,7 @@
 # Sviluppo: come costruire, provare e pubblicare
 
 Requisiti sul Mac: python3, `zip`, `git`. Per la grafica: SDL2, SDL2_image, SDL2_ttf (`brew install`),
-`pkg-config`. Per compilare per R36S: Docker Desktop acceso.
+`pkg-config`. Per compilare l'interfaccia per le console: Docker Desktop acceso (nessuna console collegata).
 
 ## Costruire il file da copiare sulla SD
 
@@ -29,7 +29,7 @@ R36S_ROOT=$T/sd python3 r36s-store.py install sysinfo && R36S_ROOT=$T/sd python3
 
 ## Grafica: compilare e provare
 
-Vedi `docs/UI.md`. In breve: `scripts/build_ui_r36s.sh <IP>` compila sulla console, poi `python3 scripts/make_dist.py`.
+Vedi `docs/UI.md`. In breve: `scripts/build_ui_docker.sh` compila nel container (`docker/Dockerfile`: aarch64, Debian 12 come dArkOS, glibc 2.34 al massimo, quindi gira anche su ZyperOS) e mette il binario in `build/`, poi `python3 scripts/make_dist.py`. In alternativa `scripts/build_ui_r36s.sh <IP>` compila sulla console dArkOS.
 Prova senza schermo: `R36S_UI_KEYS="down,enter,enter,esc" ./build/r36s-store-ui-mac` e `R36S_UI_SHOT=file.bmp`.
 Sul Mac, se SDL2_image non parte per `libjxl`, vedi `docs/DECISIONS.md` E7.
 

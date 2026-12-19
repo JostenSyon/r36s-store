@@ -54,11 +54,12 @@ Scelta: piccolo programma SDL2 in C che disegna soltanto; installazione/rimozion
 (`keys.gptk`), quindi segue la scelta A/B dell'utente. Fallback automatico al menu `dialog` se la UI non parte.
 Stile ispirato a OpenHomeNX (lista a sinistra, scheda a destra, barra tasti).
 
-## D8. Compilazione: sulla console, senza Docker
-Premessa sbagliata corretta: SDL2_image e SDL2_ttf sono presenti sulla console (vedi `CONSOLE_NOTES.md`).
-Il codice e' C (la console ha `gcc` ma non `g++`) e usa solo dichiarazioni minime per image/ttf
-(`ui/compat/`). Si prova sul Mac con le librerie di Homebrew e si compila sulla console via SSH
-(`scripts/build_ui_r36s.sh`). Il binario finito viene incluso nel file unico. Docker resta un'alternativa.
+## D8. Compilazione: nel container Docker (prima sulla console)
+Prima si compilava sulla console via SSH (`scripts/build_ui_r36s.sh`): serviva sempre una console con dArkOS
+collegata. Ora c'e' un container (`docker/Dockerfile`, `scripts/build_ui_docker.sh`): Debian 12 aarch64 con gcc 12
+e SDL2, lo stesso sistema di dArkOS. Il codice e' C e usa solo dichiarazioni minime per image/ttf (`ui/compat/`),
+quindi il binario chiede al massimo la glibc 2.34 e gira anche su ZyperOS (glibc 2.42). Si prova sul Mac con le
+librerie di Homebrew. La compilazione sulla console resta possibile. Il binario finito viene incluso nel file unico.
 
 ## D9. (superata da D11) Protezione "nessun input" nella grafica
 Se la grafica parte ma i tasti non arrivano (gptokeyb non raggiunge SDL sotto kmsdrm), l'utente resterebbe

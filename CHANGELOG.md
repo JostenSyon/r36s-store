@@ -1,5 +1,17 @@
 # Changelog
 
+## Store 1.4.5
+- **ZyperOS**: lo store ora parte anche su ZyperOS (R36S). Il launcher riconosce l'ambiente, legge i tasti direttamente dal pad (A conferma, B indietro, Start impostazioni, L1/R1 pagina) con la mappatura di ZyperOS stesso, usa il font di sistema e installa le app in Roms/Ports. **Non serve PortMaster.** Su ZyperOS i testi parlano di Ports (non di EmulationStation/Tools). Su dArkOS non cambia nulla.
+- ZyperOS: nelle impostazioni c'e' "Icona dello store" (cartone, busta bianca, busta nel colore accent) con anteprima; l'icona nello scaffale Ports prende l'accent scelto in ZyperOS.
+- Nel dettaglio di ogni app, le etichette dei sistemi su cui l'abbiamo provata (ZyperOS verde lime, dArkOS viola). Se un'app non e' stata provata sul tuo sistema, prima di installarla lo store avvisa; se sappiamo che non funziona, non si installa. Lo stato lo scriviamo noi nel catalogo (`tested`, `broken`): gli sviluppatori non devono fare niente.
+- ZyperOS: lo store scrive il `port.json` che serve a ZyperOS per eliminare un'app direttamente (X > Elimina gioco), e se la elimini da li' non resta come installata nello store.
+- Nuovo tema **Cartone** (chiaro, sfondo crema, toni di cartone). Su ZyperOS usa l'accent scelto nel sistema e, finche' non scegli un tema, segue il tema chiaro/scuro di ZyperOS (chiaro: Cartone, scuro: Neon). Su ZyperOS c'e' anche **Cartone terracotta**, con l'accent fisso in tinta col cartone.
+- Durante il download di un'app, B annulla l'installazione (non resta niente a meta').
+- Se l'icona di un'app cambia senza cambiare versione, lo store la riscarica (prima restava quella vecchia in cache).
+- Un contatore di download a 0 ora si vede (prima restava nascosto).
+- Anche **System Info++ 1.2.1** (nel catalogo) legge i tasti dal pad e non richiede piu' PortMaster su ZyperOS.
+- Compilazione dell'interfaccia in un container Docker (`scripts/build_ui_docker.sh`), senza console collegata.
+
 ## Store 1.4.4
 - Nel dettaglio di ogni app compare il numero di download dei suoi file su GitHub (si aggiorna ogni giorno; conta anche i download fatti fuori dallo store).
 - Lista app piu' larga: il nome e' sempre intero e la versione si accorcia se serve (es. 2026.12.16-80 -> 26.12.16).

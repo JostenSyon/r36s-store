@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "pad.h"   /* tasti dal pad senza PortMaster (R36S_PAD=1, ZyperOS) */
 
 #define W 640
 #define H 480
@@ -72,6 +73,7 @@ static void draw(const char *dir, int page) {
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     if (SDL_Init(SDL_INIT_VIDEO) != 0) { fprintf(stderr, "SDL_Init: %s\n", SDL_GetError()); return 1; }
+    if (pad_init() < 0) { fprintf(stderr, "pad: nessun controller\n"); SDL_Quit(); return 4; }
     if (TTF_Init() != 0) return 1;
     SDL_Window *win = SDL_CreateWindow("System Info++", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, W, H, getenv("SYSINFO_SHOT") ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
     if (!win) { fprintf(stderr, "window: %s\n", SDL_GetError()); return 1; }

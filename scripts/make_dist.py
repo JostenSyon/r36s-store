@@ -9,7 +9,7 @@ Installazione: copia il file nella cartella "tools" della SD, poi Tools -> R36S 
 """
 import glob, hashlib, io, json, os, shutil, sys, tarfile, zipfile
 
-STORE_VERSION = "1.4.4"  # versione dello store stesso (client + UI)
+STORE_VERSION = "1.4.5"  # versione dello store stesso (client + UI)
 WITH_DEMO = "--with-demo" in sys.argv
 
 files = {}  # nome nel tar -> bytes
@@ -22,15 +22,21 @@ def build_zip(src_dir):
     meta = json.load(open(os.path.join(src_dir, "meta.json")))
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for dp, _, fs in os.walk(src_dir):
+        for dp, dirs, fs in os.walk(src_dir):
+            dirs[:] = [d for d in dirs if d != "ui"]  # i sorgenti C della grafica non vanno nel pacchetto
             for f in sorted(fs):
-                if f == "meta.json":
+                if f in ("meta.json", "version.txt"):  # la versione la scrive lo store qui sotto, da meta.json
                     continue
                 full = os.path.join(dp, f)
                 info = zipfile.ZipInfo(os.path.relpath(full, src_dir), date_time=(2026, 1, 1, 0, 0, 0))
                 info.external_attr = (0o755 if f.endswith(".sh") else 0o644) << 16
                 info.compress_type = zipfile.ZIP_DEFLATED
                 z.writestr(info, open(full, "rb").read())
+        if id_ == "sysinfo" and os.path.exists("build/sysinfo-ui"):  # la finestra grafica per ZyperOS (compilata in Docker)
+            info = zipfile.ZipInfo("sysinfo/sysinfo-ui", date_time=(2026, 1, 1, 0, 0, 0))
+            info.external_attr = 0o755 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(info, open("build/sysinfo-ui", "rb").read())
         z.writestr(f"{id_}/version.txt", meta["version"] + "\n")  # versione installata, letta dallo store
     return id_, meta, buf.getvalue()
 
@@ -67,6 +73,9 @@ files["catalog.json"] = json.dumps({"version": 1, "apps": apps}, indent=1).encod
 files["r36s-store.py"] = open("client/r36s-store.py", "rb").read()
 files["store-version.txt"] = (STORE_VERSION + "\n").encode()
 files["store-icon.png"] = open("ui/assets/icon.png", "rb").read()
+files["zy_look.py"] = open("ui/assets/zy_look.py", "rb").read()  # accent e tema chiaro/scuro di ZyperOS
+files["make_icon.py"] = open("ui/assets/make_icon.py", "rb").read()  # icona dello store su ZyperOS (accent dell'utente)
+files["keys-zyperos.gptk"] = open("ui/assets/keys-zyperos.gptk", "rb").read()  # tasti su ZyperOS
 SPLASH = "ui/assets/splash-logo.png"
 if os.path.exists(SPLASH):
     files["splash-logo.png"] = open(SPLASH, "rb").read()

@@ -21,6 +21,10 @@
 #include <libgen.h>
 #include <limits.h>
 #include <sys/wait.h>
+#include <poll.h>
+#include <signal.h>
+#include <unistd.h>
+#include "pad.h"   /* tasti dal pad senza PortMaster (R36S_PAD=1, ZyperOS) */
 
 #define W 640
 #define H 480
@@ -37,7 +41,7 @@
 
 typedef struct {
     char id[48], name[64], version[32], installed[32], status[16], author[48], type[16];
-    char icon[512], desc[512], license[64], where[160], launch[512];
+    char icon[512], desc[512], license[64], where[160], launch[512], tested[40], broken[40];
     long downloads; /* -1 se non si sa */
     int removable;
     SDL_Texture *tex;
@@ -57,9 +61,22 @@ static SDL_Color C_BG, C_CARD, C_BORDER, C_SEL, C_SELB, C_TEXT, C_DIM, C_BAR, C_
 static int theme = 0;
 #define RGB(r, g, b) ((SDL_Color){r, g, b, 255})
 
+static SDL_Color accent = {172, 78, 46, 255};   /* accent del tema Cartone: terracotta; su ZyperOS quello scelto nel sistema (R36S_ACCENT=r,g,b) */
+static SDL_Color mixc(SDL_Color a, SDL_Color b, int pct) {   /* pct% di b su a */
+    return RGB((a.r * (100 - pct) + b.r * pct) / 100, (a.g * (100 - pct) + b.g * pct) / 100, (a.b * (100 - pct) + b.b * pct) / 100);
+}
+
 static void apply_theme(int t) {
-    theme = t ? 1 : 0;
-    if (!theme) {
+    theme = t < 0 || t > 3 ? 1 : t;   /* 0 verde acqua, 1 neon, 2 cartone (accent del sistema), 3 cartone terracotta (solo ZyperOS) */
+    if (theme >= 2) {
+        SDL_Color acc = theme == 3 ? RGB(172, 78, 46) : accent;   /* Cartone: chiaro, sfondo crema, toni di cartone e l'accent per selezione e pulsanti */
+        SDL_Color card = RGB(252, 249, 242);
+        C_BG = RGB(238, 229, 211); C_CARD = card; C_BORDER = RGB(190, 152, 104);
+        C_SEL = mixc(card, acc, 45); C_SELB = mixc(acc, RGB(0, 0, 0), 38);
+        C_TEXT = RGB(52, 40, 30); C_DIM = RGB(126, 106, 84); C_BAR = RGB(206, 168, 116);
+        C_GOLD = RGB(176, 104, 24); C_GREEN = RGB(52, 128, 62); C_BTN = acc;
+        C_BTNT = (acc.r * 299 + acc.g * 587 + acc.b * 114) / 1000 > 140 ? RGB(34, 28, 18) : RGB(252, 246, 236);
+    } else if (!theme) {
         C_BG = RGB(15, 90, 87); C_CARD = RGB(10, 63, 61); C_BORDER = RGB(45, 143, 137); C_SEL = RGB(27, 122, 118);
         C_SELB = RGB(127, 209, 203); C_TEXT = RGB(232, 244, 242); C_DIM = RGB(150, 190, 186); C_BAR = RGB(10, 63, 61);
         C_GOLD = RGB(240, 195, 106); C_GREEN = RGB(120, 214, 140); C_BTN = RGB(217, 234, 232); C_BTNT = RGB(10, 63, 61);
@@ -76,9 +93,9 @@ enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_A
        T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
-       T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_HINT_SET,
+       T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_THEME_CARD, T_THEME_CARD2, T_HINT_SET,
        T_CHECKING, T_UPTODATE, T_UPDATED, T_ABOUT_VER, T_ABOUT_CAT, T_ABOUT_APPS, T_ABOUT_BUILTIN, T_ABOUT_DESC, T_BYE, T_REFRESHING, T_LAUNCHING, T_SRC_ONLINE, T_SRC_CACHE,
-       T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2,
+       T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2, T_CANCEL, T_TESTED, T_Q_UNTESTED, T_Q_UNTESTED2, T_BROKEN, T_BROKEN2,
        T_COUNT };
 
 static const char *STR[T_COUNT][2] = {
@@ -98,6 +115,11 @@ static const char *STR[T_COUNT][2] = {
     [T_NOT_INST] = {"Not installed", "Non installata"},
     [T_INST] = {"Installed", "Installata"},
     [T_DOWNLOADS] = {"Downloads", "Download"},
+    [T_TESTED] = {"Tested on", "Testata su"},
+    [T_Q_UNTESTED] = {"Not tested on %s", "Non testata su %s"},
+    [T_Q_UNTESTED2] = {"Install anyway?", "Installare comunque?"},
+    [T_BROKEN] = {"Does not work on %s", "Non funziona su %s"},
+    [T_BROKEN2] = {"It cannot be installed here", "Qui non si puo' installare"},
     [T_UPD_NOW] = {"Update Available", "Aggiornabile"},
     [T_LICENSE] = {"License", "Licenza"},
     [T_REMOVE] = {"Remove", "Rimuovi"},
@@ -128,6 +150,8 @@ static const char *STR[T_COUNT][2] = {
     [T_ABOUT] = {"About", "Informazioni"},
     [T_THEME_TEAL] = {"Teal", "Verde acqua"},
     [T_THEME_NEON] = {"Neon", "Neon"},
+    [T_THEME_CARD] = {"Cardboard", "Cartone"},
+    [T_THEME_CARD2] = {"Cardboard terracotta", "Cartone terracotta"},
     [T_HINT_SET] = {"Up/Down: choose   A or Left/Right: change   B or Start: back", "Su/Giu: scegli   A o Sinistra/Destra: cambia   B o Start: indietro"},
     [T_CHECKING] = {"Checking for updates...", "Cerco aggiornamenti..."},
     [T_UPTODATE] = {"The store is up to date", "Lo store e' aggiornato"},
@@ -148,11 +172,51 @@ static const char *STR[T_COUNT][2] = {
     [T_Q_PORTS2] = {"A shortcut is added to the Ports menu", "Si aggiunge un collegamento al menu Ports"},
     [T_Q_NEWSTORE1] = {"Store %s is available", "Disponibile lo store %s"},
     [T_Q_NEWSTORE2] = {"Update now?", "Aggiornare ora?"},
+    [T_CANCEL] = {"B: cancel", "B: annulla"},
     [T_ABOUT_DESC] = {"Install homebrew and tools on R36S with one click.", "Installa homebrew e strumenti su R36S con un click."},
 };
 
 static int lang = 0; /* 0 = English (default), 1 = Italiano */
+
+/* ZyperOS: icona dello store nello scaffale Ports. 0 = cartone, 1 = busta bianca (console nell'accent), 2 = busta nell'accent.
+ * L'accent lo prende da ZyperOS (lo disegna make_icon.py, vicino al client). */
+#define ZY_ICON_DEFAULT "/mnt/SDCARD/Roms/Ports/images/R36S Store-image.png"
+#define ZY_ICON (getenv("R36S_ZY_ICON") ? getenv("R36S_ZY_ICON") : ZY_ICON_DEFAULT)
+static int icon_style = 0, zy_env = 0;
+static const char *const ICON_MODE[3] = {"kraft", "accent", "bag"};
+static SDL_Texture *icon_tex = NULL;
+
+/* Su ZyperOS (R36S_ENV=zyperos, lo dice il launcher) non esistono EmulationStation ne' la cartella Tools:
+ * le app stanno tutte in Ports e non c'e' niente da riavviare. Si cambiano solo i testi. */
+static void zy_texts(void) {
+    const char *e = getenv("R36S_ENV");
+    if (!e || strcmp(e, "zyperos")) return;
+    STR[T_IN_TOOLS][0] = STR[T_IN_ES][0] = "You will find it in Ports";
+    STR[T_IN_TOOLS][1] = STR[T_IN_ES][1] = "Lo trovi in Ports";
+    STR[T_SEE_ES][0] = "It will show up in Ports";
+    STR[T_SEE_ES][1] = "Comparira' in Ports";
+    STR[T_REFRESHING][0] = "Closing...";
+    STR[T_REFRESHING][1] = "Chiudo...";
+    STR[T_PORTS_ROW][0] = "Store icon";   /* al posto di "Mostra in Ports", che qui non serve */
+    STR[T_PORTS_ROW][1] = "Icona dello store";
+    zy_env = 1;
+}
 static char store_version[32] = "0";
+
+/* sistema su cui gira lo store (lo dice il launcher) e se l'app e' stata provata li' */
+static const char *cur_env(void) { const char *e = getenv("R36S_ENV"); return e && !strcmp(e, "zyperos") ? "zyperos" : "darkos"; }
+static const char *env_label(const char *e) { return !strcmp(e, "zyperos") ? "ZyperOS" : "dArkOS"; }
+static int in_list(const char *list, const char *w) {
+    size_t n = strlen(w);
+    for (const char *p = list; p && *p; ) {
+        const char *c = strchr(p, ',');
+        size_t l = c ? (size_t)(c - p) : strlen(p);
+        if (l == n && !strncmp(p, w, n)) return 1;
+        if (!c) break;
+        p = c + 1;
+    }
+    return 0;
+}
 #define L(id) (STR[id][lang])
 
 static const char *cfg_file(char *buf, size_t n) {
@@ -164,17 +228,23 @@ static const char *cfg_file(char *buf, size_t n) {
 /* impostazioni in <HOME>/.r36s-store.cfg: righe lang=en|it e theme=0|1 (lette anche dal client python) */
 static void load_cfg(void) {
     char f[PATH_MAX], line[128];
-    int t = 1, lg = 0; /* tema predefinito: neon */
+    int t = 1, lg = 0, has_theme = 0; /* tema predefinito: neon (su ZyperOS segue il tema del sistema: R36S_THEME_DEFAULT) */
     FILE *fp = fopen(cfg_file(f, sizeof f), "r");
     if (fp) {
         while (fgets(line, sizeof line, fp)) {
             if (!strncmp(line, "lang=it", 7)) lg = 1;
-            if (!strncmp(line, "theme=0", 7)) t = 0;
-            if (!strncmp(line, "theme=1", 7)) t = 1;
+            if (!strncmp(line, "theme=0", 7)) { t = 0; has_theme = 1; }
+            if (!strncmp(line, "theme=1", 7)) { t = 1; has_theme = 1; }
+            if (!strncmp(line, "theme=2", 7)) { t = 2; has_theme = 1; }
+            if (!strncmp(line, "theme=3", 7)) { t = 3; has_theme = 1; }
+            if (!strncmp(line, "icon=bag", 8)) icon_style = 2;
+            if (!strncmp(line, "icon=accent", 11)) icon_style = 1;
         }
         fclose(fp);
     }
     const char *e;
+    if ((e = getenv("R36S_ACCENT")) && *e) { int r, g, b; if (sscanf(e, "%d,%d,%d", &r, &g, &b) == 3) accent = RGB(r & 255, g & 255, b & 255); }
+    if (!has_theme && (e = getenv("R36S_THEME_DEFAULT")) && *e) t = atoi(e);
     if ((e = getenv("R36S_THEME")) && *e) t = atoi(e);
     if ((e = getenv("R36S_LANG")) && *e) lg = !strcmp(e, "it");
     lang = lg;
@@ -185,7 +255,7 @@ static void save_cfg(void) {
     char f[PATH_MAX];
     FILE *fp = fopen(cfg_file(f, sizeof f), "w");
     if (fp) {
-        fprintf(fp, "lang=%s\ntheme=%d\n", lang ? "it" : "en", theme);
+        fprintf(fp, "lang=%s\ntheme=%d\nicon=%s\n", lang ? "it" : "en", theme, ICON_MODE[icon_style]);
         fclose(fp);
     }
 }
@@ -205,6 +275,12 @@ static void frame(int x, int y, int w, int h, SDL_Color c) {
     SDL_Rect r = {x, y, w, h};
     set_color(c);
     SDL_RenderDrawRect(ren, &r);
+}
+
+/* linea tratteggiata, come lo strappo del cartone */
+static void dash_h(int x, int y, int w, SDL_Color c) {
+    set_color(c);
+    for (int i = 0; i < w; i += 15) { SDL_Rect r = {x + i, y, i + 10 > w ? w - i : 10, 2}; SDL_RenderFillRect(ren, &r); }
 }
 
 static int text_w(TTF_Font *f, const char *s) {
@@ -309,29 +385,76 @@ typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
 static State *g_st;
+static int g_cancel_hint = 0; /* durante il download si puo' annullare con B (il client non ha ancora scritto nulla) */
+#define RUN_CANCELLED (-2)
+#define CANCEL_UNTIL 86       /* dall'86% il client controlla e copia i file: non si interrompe piu' */
 
-/* esegue il client; le righe "P <pct> <testo>" muovono la barra, l'ultima altra riga e' il messaggio */
-static int run_client(const char *args, char *out, size_t outn, const char *title) {
+/* esegue il client; le righe "P <pct> <testo>" muovono la barra, l'ultima altra riga e' il messaggio.
+ * Con cancelable, B (Esc) durante il download ferma il client: ritorna RUN_CANCELLED. */
+static int run_client_c(const char *args, char *out, size_t outn, const char *title, int cancelable) {
     char cmd[2 * PATH_MAX + 200];
     snprintf(cmd, sizeof cmd, "R36S_PROGRESS=1 R36S_LANG=%s R36S_SELF='%s' python3 '%s' %s 2>&1", lang ? "it" : "en", getenv("R36S_SELF") ? getenv("R36S_SELF") : "", client, args);
-    FILE *p = popen(cmd, "r");
-    if (!p) return -1;
-    char line[512];
+    int fd[2];
+    if (pipe(fd)) return -1;
+    pid_t pid = fork();
+    if (pid < 0) { close(fd[0]); close(fd[1]); return -1; }
+    if (pid == 0) {
+        setsid(); /* gruppo proprio: si ferma tutto insieme */
+        dup2(fd[1], 1);
+        dup2(fd[1], 2);
+        close(fd[0]);
+        close(fd[1]);
+        execl("/bin/sh", "sh", "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    close(fd[1]);
+    char buf[4096], line[512];
+    size_t n = 0;
+    int pct_now = 0, cancelled = 0, eof = 0;
     if (out) out[0] = 0;
-    while (fgets(line, sizeof line, p)) {
-        line[strcspn(line, "\r\n")] = 0;
-        int pct;
-        if (line[0] == 'P' && line[1] == ' ' && sscanf(line + 2, "%d", &pct) == 1) {
-            const char *t = strchr(line + 2, ' ');
-            draw_progress(title, pct, t ? t + 1 : "");
-            SDL_PumpEvents();
-        } else if (out && line[0]) {
-            snprintf(out, outn, "%s", line);
+    g_cancel_hint = cancelable;
+    while (!eof && !cancelled) {
+        struct pollfd pf = {fd[0], POLLIN, 0};
+        int r = poll(&pf, 1, 80);
+        if (r > 0) {
+            ssize_t k = read(fd[0], buf, sizeof buf);
+            if (k <= 0) { eof = 1; }
+            for (ssize_t i = 0; i < k; i++) {
+                char c = buf[i];
+                if (c == '\n' || c == '\r') {
+                    line[n] = 0;
+                    n = 0;
+                    int pct;
+                    if (line[0] == 'P' && line[1] == ' ' && sscanf(line + 2, "%d", &pct) == 1) {
+                        const char *t = strchr(line + 2, ' ');
+                        pct_now = pct;
+                        draw_progress(title, pct, t ? t + 1 : "");
+                    } else if (out && line[0]) {
+                        snprintf(out, outn, "%s", line);
+                    }
+                } else if (n < sizeof line - 1) {
+                    line[n++] = c;
+                }
+            }
+        }
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            if (cancelable && pct_now < CANCEL_UNTIL && e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE && !e.key.repeat) cancelled = 1;
         }
     }
-    int st = pclose(p);
+    g_cancel_hint = 0;
+    if (cancelled) {
+        kill(-pid, SIGTERM);
+        usleep(150000);
+        kill(-pid, SIGKILL);
+    }
+    close(fd[0]);
+    int st = 0;
+    waitpid(pid, &st, 0);
+    if (cancelled) return RUN_CANCELLED;
     return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
 }
+static int run_client(const char *args, char *out, size_t outn, const char *title) { return run_client_c(args, out, outn, title, 0); }
 
 /* ---------- dati ---------- */
 
@@ -346,10 +469,10 @@ static void load_apps(void) {
     char line[2048];
     while (napp < MAX_APPS && fgets(line, sizeof line, p)) {
         line[strcspn(line, "\r\n")] = 0;
-        char *f[14] = {0};
+        char *f[16] = {0};
         char *cur = line;
         int k = 0;
-        while (k < 14) {
+        while (k < 16) {
             f[k++] = cur;
             char *t = strchr(cur, '\t');
             if (!t) break;
@@ -373,6 +496,8 @@ static void load_apps(void) {
         if (k > 11) snprintf(a->where, sizeof a->where, "%s", f[11]);
         if (k > 12) snprintf(a->launch, sizeof a->launch, "%s", f[12]);
         a->downloads = (k > 13 && f[13][0]) ? atol(f[13]) : -1;
+        if (k > 14) snprintf(a->tested, sizeof a->tested, "%s", f[14]);
+        if (k > 15) snprintf(a->broken, sizeof a->broken, "%s", f[15]);
         napp++;
     }
     pclose(p);
@@ -426,18 +551,21 @@ static void draw_screen(State *st) {
     set_color(C_BG);
     SDL_RenderClear(ren);
 
-    /* barra in alto */
-    draw_text(f_small, "R36S Store", 16, 12, C_DIM, 0);
+    /* barra in alto (nel tema Cartone: striscia di cartone con la linea tratteggiata da strappare) */
+    SDL_Color hd = theme >= 2 ? RGB(96, 72, 46) : C_DIM;
+    if (theme >= 2) { fill(0, 0, W, 40, C_BAR); dash_h(6, 41, W - 12, RGB(150, 112, 70)); }
+    draw_text(f_small, "R36S Store", 16, 12, hd, 0);
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
     char cnt[32];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
-    draw_text(f_small, cnt, W - 16, 12, C_DIM, 1);
+    draw_text(f_small, cnt, W - 16, 12, hd, 1);
 
     /* lista */
     for (int r = 0; r < VISIBLE && st->top + r < napp; r++) {
         int i = st->top + r, y = LIST_Y + r * ROW_H;
         App *a = &apps[i];
+        if (theme >= 2 && i != st->sel) dash_h(LIST_X + 4, y + ROW_H - 3, LIST_W - 8, RGB(214, 192, 158));
         if (i == st->sel) {
             fill(LIST_X, y, LIST_W, ROW_H - 4, C_SEL);
             frame(LIST_X, y, LIST_W, ROW_H - 4, st->focus == 0 ? C_SELB : C_BORDER);
@@ -516,6 +644,20 @@ static void draw_screen(State *st) {
             snprintf(v, sizeof v, "%ld", a->downloads);
             draw_text(f_norm, v, tx + 92, yy - 2, C_TEXT, 0);
         }
+        if (a->tested[0]) {   /* etichette dei sistemi su cui l'abbiamo provata: ZyperOS lime, dArkOS viola */
+            yy += 24;
+            draw_text(f_small, L(T_TESTED), tx, yy + 2, C_DIM, 0);
+            int cx = tx + 92;
+            static const char *const sys[2] = {"zyperos", "darkos"};
+            for (int i = 0; i < 2; i++) {
+                if (!in_list(a->tested, sys[i])) continue;
+                SDL_Color bg = i == 0 ? RGB(190, 242, 60) : RGB(128, 90, 213), fg = i == 0 ? RGB(17, 19, 16) : RGB(255, 255, 255);
+                int tw = text_w(f_small, env_label(sys[i]));
+                fill(cx, yy, tw + 14, 18, bg);
+                draw_text(f_small, env_label(sys[i]), cx + 7, yy + 1, fg, 0);
+                cx += tw + 22;
+            }
+        }
         int dy = iy + 128 + 22;   /* la descrizione sta sotto l'ultima riga delle informazioni */
         if (yy + 28 > dy) dy = yy + 28;
         draw_wrapped(f_norm, a->desc, CARD_X + 14, dy, CARD_W - 28, 7, C_TEXT);
@@ -536,8 +678,9 @@ static void draw_screen(State *st) {
 
     /* barra dei tasti */
     fill(0, H - 28, W, 28, C_BAR);
+    if (theme >= 2) dash_h(6, H - 30, W - 12, RGB(150, 112, 70));
     draw_text(f_small, st->focus == 0 ? L(T_HINT_LIST) : L(T_HINT_BTN),
-              14, H - 22, C_DIM, 0);
+              14, H - 22, hd, 0);
 }
 
 static void draw_modal(const char *l1, const char *l2) {
@@ -576,6 +719,7 @@ static void draw_progress(const char *title, int pct, const char *text) {
     char pc[8];
     snprintf(pc, sizeof pc, "%d%%", pct);
     draw_text(f_small, pc, x + w - 16, y + 82, C_TEXT, 1);
+    if (g_cancel_hint && pct < CANCEL_UNTIL) draw_text(f_small, L(T_CANCEL), x + w - 16, y + 20, C_DIM, 1);
     present();
 }
 
@@ -620,6 +764,21 @@ static void do_action(State *st, int remove_it) {
     snprintf(name, sizeof name, "%s", a->name);
     snprintf(args, sizeof args, "%s %s", remove_it ? "remove" : "install", id);
 
+    if (!remove_it) {   /* avviso se l'app non e' stata provata su questo sistema, blocco se sappiamo che non va */
+        char t1[96];
+        if (in_list(a->broken, cur_env())) {
+            snprintf(t1, sizeof t1, L(T_BROKEN), env_label(cur_env()));
+            draw_screen(st);
+            draw_modal(t1, L(T_BROKEN2));
+            present();
+            wait_ok();
+            return;
+        }
+        if (a->tested[0] && !in_list(a->tested, cur_env())) {
+            snprintf(t1, sizeof t1, L(T_Q_UNTESTED), env_label(cur_env()));
+            if (!confirm(st, t1, L(T_Q_UNTESTED2))) return;
+        }
+    }
     char q[160];
     snprintf(q, sizeof q, remove_it ? L(T_Q_REMOVE) : strcmp(apps[st->sel].status, "update") == 0 ? L(T_Q_UPDATE) : L(T_Q_INSTALL), name);
     char vv[96];
@@ -628,12 +787,17 @@ static void do_action(State *st, int remove_it) {
     if (!confirm(st, q, remove_it ? L(T_FILES_DEL) : upd ? vv : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES))) return;
     g_st = st;
     draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 0, name);
-    int rc = run_client(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING));
+    int rc = run_client_c(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING), !remove_it);
 
     load_apps();
     for (int i = 0; i < napp; i++)
         if (strcmp(apps[i].id, id) == 0) st->sel = i;
-    if (rc == 0) {
+    if (rc == RUN_CANCELLED) {  /* annullato con B: si torna alla lista, niente da dire */
+        draw_screen(st);
+        present();
+        st->focus = 0;
+        return;
+    } else if (rc == 0) {
         changed = 1;
         draw_screen(st);
         draw_modal(remove_it ? L(T_REMOVED_OK) : L(T_INSTALLED_OK), remove_it ? name : L(T_SEE_ES));
@@ -707,6 +871,24 @@ static void store_update(State *st) {
     wait_ok();
 }
 
+static const char *icon_name(void) {
+    static const char *const n[3][2] = {{"Cardboard", "Cartone"}, {"White bag", "Busta bianca"}, {"Accent bag", "Busta accent"}};
+    return n[icon_style][lang];
+}
+
+/* ridisegna l'icona nello scaffale Ports (accent di ZyperOS, variante scelta) e ricarica l'anteprima */
+static void icon_apply(void) {
+    char cmd[PATH_MAX + 128], gen[PATH_MAX];
+    snprintf(gen, sizeof gen, "%s", client);
+    char *sl = strrchr(gen, '/');
+    snprintf(sl ? sl + 1 : gen, 32, "make_icon.py");
+    snprintf(cmd, sizeof cmd, "python3 '%s' '%s' auto %s >/dev/null 2>&1", gen, ZY_ICON, ICON_MODE[icon_style]);
+    if (system(cmd) != 0) return;
+    if (icon_tex) { SDL_DestroyTexture(icon_tex); icon_tex = NULL; }
+    SDL_Surface *sf = IMG_Load(ZY_ICON);
+    if (sf) { icon_tex = SDL_CreateTextureFromSurface(ren, sf); SDL_FreeSurface(sf); }
+}
+
 /* schermata Impostazioni: lingua, tema, aggiorna lo store, informazioni */
 static void settings(State *st) {
     int sel = 0;
@@ -715,7 +897,8 @@ static void settings(State *st) {
         int w = 470, h = 302, x = (W - w) / 2, y = (H - h) / 2;
         panel(x, y, w, h, L(T_SETTINGS));
         const char *label[5] = {L(T_LANGUAGE), L(T_THEME), L(T_PORTS_ROW), L(T_STORE_UPD), L(T_ABOUT)};
-        const char *val[5] = {lang ? "Italiano" : "English", theme ? L(T_THEME_NEON) : L(T_THEME_TEAL), ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
+        const char *val[5] = {lang ? "Italiano" : "English", theme == 3 ? L(T_THEME_CARD2) : theme == 2 ? L(T_THEME_CARD) : theme ? L(T_THEME_NEON) : L(T_THEME_TEAL), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
+        if (zy_env && !icon_tex) icon_apply();
         for (int i = 0; i < 5; i++) {
             int ry = y + 52 + i * 40;
             if (i == sel) {
@@ -724,6 +907,10 @@ static void settings(State *st) {
             }
             draw_text(f_norm, label[i], x + 24, ry + 8, C_TEXT, 0);
             draw_text(f_norm, val[i], x + w - 24, ry + 8, i < 3 ? C_SELB : C_DIM, 1);
+            if (i == 2 && zy_env && icon_tex) {
+                SDL_Rect d = {x + w - 24 - text_w(f_norm, val[i]) - 34, ry + 1, 32, 32};
+                SDL_RenderCopy(ren, icon_tex, NULL, &d);
+            }
         }
         draw_text(f_small, L(T_HINT_SET), x + 16, y + h - 26, C_DIM, 0);
         present();
@@ -746,7 +933,12 @@ static void settings(State *st) {
             if (run_client("relang", o, sizeof o, "") == 0 && sscanf(o, "OK:RELANG %d", &n) == 1 && n > 0) changed = 1;
             load_apps();
         }
-        else if (act && sel == 1) { apply_theme(!theme); save_cfg(); }
+        else if (act && sel == 1) { { int n = zy_env ? 4 : 3; apply_theme((theme + (k == SDLK_LEFT ? n - 1 : 1)) % n); } save_cfg(); }
+        else if (act && sel == 2 && zy_env) {
+            icon_style = (icon_style + (k == SDLK_LEFT ? 2 : 1)) % 3;
+            save_cfg();
+            icon_apply();
+        }
         else if (act && sel == 2) { set_ports(!ports_on()); }
         else if (act && sel == 3 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { store_update(st); }
         else if (act && sel == 4 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { about(st); }
@@ -790,6 +982,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 3;
     }
+    if (pad_init() < 0) { fprintf(stderr, "pad: nessun controller\n"); SDL_Quit(); return 4; }   /* 4: il launcher ripiega su gptokeyb */
     if (TTF_Init() != 0) return 3;
     IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
     const char *shot = getenv("R36S_UI_SHOT");
@@ -827,6 +1020,7 @@ int main(int argc, char **argv) {
         return 3;
     }
 
+    zy_texts();
     load_cfg();
     {   /* versione dello store (file accanto al client) */
         char vp[PATH_MAX + 32];
