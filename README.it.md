@@ -16,6 +16,19 @@ dalle Release GitHub dei loro autori, controllate con sha256.
 
 Lo store si aggiorna da solo dalle **Impostazioni** (tasto Start). Può anche aggiungere un collegamento in **Ports**.
 
+## Icone
+
+<table>
+<tr>
+<td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Busta di cartone"><br><sub>Busta di cartone</sub></td>
+<td align="center"><img src="docs/img/icon-white.png" width="96" alt="Busta bianca, console accent"><br><sub>Busta bianca</sub></td>
+<td align="center"><img src="docs/img/icon-accent.png" width="96" alt="Busta accent, console bianca"><br><sub>Busta accent</sub></td>
+<td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Icona classica"><br><sub>Classica (solo dArkOS)</sub></td>
+</tr>
+</table>
+
+Su **ZyperOS** l'icona si sceglie da **Impostazioni**. La busta bianca e quella accent sono personalizzabili: seguono l'accent scelto in ZyperOS (qui in lime). L'icona classica è esclusiva di dArkOS.
+
 ## Screenshot
 
 <table>
