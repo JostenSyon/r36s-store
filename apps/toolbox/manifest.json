@@ -15,8 +15,5 @@
   "source": "https://github.com/JostenSyon/r36s-store",
   "tested": [
     "zyperos"
-  ],
-  "broken": [
-    "darkos"
   ]
 }
