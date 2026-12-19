@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera site/index.json (e una pagina minima) da apps/*/manifest.json."""
-import fnmatch, glob, json, os, html, re, subprocess
+import fnmatch, glob, json, os, html, re, subprocess, urllib.request
 
 import shutil
 
@@ -11,6 +11,8 @@ def downloads(m):
     mt = re.match(r"https://github\.com/([^/]+/[^/]+)/releases/download/[^/]+/([^/]+)$", m.get("url", ""))
     repo = au.get("repo") or (mt.group(1) if mt else None)
     pattern = au.get("asset") or (mt.group(2) if mt else None)
+    if pattern and not au.get("asset") and m.get("version") and m["version"] in pattern:
+        pattern = pattern.replace(m["version"], "*")  # sysinfo-1.1.0.zip -> sysinfo-*.zip: conta anche 1.0.0, 1.0.1...
     if not repo or not pattern:
         return None
     out = subprocess.run(["gh", "api", f"repos/{repo}/releases?per_page=100"], capture_output=True, text=True)
@@ -23,6 +25,30 @@ def downloads(m):
     except Exception:
         return None
 
+def previous_index():
+    """L'indice gia' pubblicato: da li' si prende il totale dei download, che non deve mai scendere."""
+    repo = os.environ.get("GITHUB_REPOSITORY", "JostenSyon/r36s-store")
+    url = os.environ.get("R36S_PREV_INDEX") or "https://%s.github.io/%s/index.json" % tuple(repo.split("/"))
+    try:
+        raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r36s-store-build"}), timeout=20).read()
+        return {a["id"]: a for a in json.loads(raw)["apps"]}
+    except Exception as e:
+        print(f"# indice precedente non letto ({e}): i download ripartono dal valore di GitHub")
+        return {}
+
+
+def cumulative(gh, old):
+    """GitHub azzera il contatore di un file ricaricato e lo toglie se l'autore cancella una release: il totale
+    pubblicato invece solo cresce. Si somma quanto GitHub ha contato in piu' dall'ultima volta (se il valore di GitHub
+    scende, la differenza e' zero e si riparte dal nuovo valore). "downloads_seen" e' l'ultimo valore letto da GitHub."""
+    if not old or old.get("downloads") is None:
+        return gh, gh
+    total = old["downloads"]
+    seen = old.get("downloads_seen", total)
+    return total + max(0, gh - seen), gh
+
+
+PREV = previous_index()
 apps = []
 os.makedirs("site/icons", exist_ok=True)
 for p in sorted(glob.glob("apps/*/manifest.json")):
@@ -33,7 +59,7 @@ for p in sorted(glob.glob("apps/*/manifest.json")):
         m["icon_url"] = f"icons/{m['id']}.png"  # relativo all'index.json
     n = downloads(m)
     if n is not None:
-        m["downloads"] = n
+        m["downloads"], m["downloads_seen"] = cumulative(n, PREV.get(m["id"]))
     apps.append(m)
 json.dump({"version": 1, "apps": apps}, open("site/index.json", "w"), indent=1, ensure_ascii=False)
 
