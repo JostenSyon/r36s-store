@@ -16,6 +16,7 @@
     "asset": "davmp3-arm64-compatibility-build.zip"
   },
   "tested": [
+    "darkos",
     "zyperos"
   ]
 }
