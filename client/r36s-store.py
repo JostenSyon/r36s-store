@@ -5,7 +5,7 @@ Uso: python3 r36s-store.py            (menu con dialog)
      python3 r36s-store.py list|install ID|remove ID   (da riga di comando)
 Variabili: R36S_INDEX (URL indice), R36S_ROOT (prefisso percorsi, per i test).
 """
-import hashlib, io, json, os, subprocess, sys, urllib.parse, urllib.request, zipfile
+import hashlib, io, json, os, subprocess, sys, time, urllib.parse, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCAL = os.path.join(HERE, "catalog.json")
@@ -45,6 +45,7 @@ except OSError:
 # ambiente: lo dice il launcher (R36S_ENV); senza, si guarda se c'e' la cartella ZyperOS sulla SD
 ENV = os.environ.get("R36S_ENV") or ("zyperos" if os.path.isdir(ROOT + "/mnt/SDCARD/ZyperOS") else "darkos")
 ZY = ENV == "zyperos"
+STORE_NAME = "R36S Store"   # nome mostrato; i nomi dei file (R36S Store.sh) non cambiano mai
 PORTS_DIR = "/mnt/SDCARD/Roms/Ports" if ZY else "/roms/ports"  # su ZyperOS gli "strumenti" vanno nei Ports (non c'e' una cartella Tools)
 TOOLS_DIR = PORTS_DIR if ZY else "/opt/system/Tools"
 TARGETS = {"tools": TOOLS_DIR, "ports": PORTS_DIR, "root": ""}
@@ -116,6 +117,11 @@ def catalog():
     tries = [(INDEX, "online")]
     if not os.environ.get("R36S_INDEX"):
         tries += [(cached, "cache"), (LOCAL, "built-in")]
+        try:   # una copia scaricata da meno di 5 minuti basta: la UI chiede la lista a ogni cambio di lingua o di app
+            if time.time() - os.path.getmtime(cached) < 300 and os.path.getsize(cached) > 0 and not os.environ.get("R36S_FRESH"):
+                tries.insert(0, (cached, "online"))
+        except OSError:
+            pass
     err = None
     for src, kind in tries:
         try:
@@ -125,6 +131,10 @@ def catalog():
                 open(cached, "wb").write(raw)  # per quando la rete manca
             SOURCE, SOURCE_KIND = (INDEX if kind in ("online", "cache") else src), kind  # percorsi relativi: sempre rispetto all'online
             _CAT = {a["id"]: a for a in data["apps"]}
+            try:   # la UI legge da qui la provenienza (schermata Informazioni) senza rifare la richiesta di rete
+                open(os.path.join(cache_dir(), "source.txt"), "w").write(kind + "\n")
+            except OSError:
+                pass
             return _CAT
         except Exception as e:
             err = e
@@ -145,9 +155,122 @@ def resolve(u):
     return os.path.join(os.path.dirname(os.path.abspath(SOURCE)), u)
 
 
-def install(app):
-    progress(0, tr("Scarico...", "Downloading..."))
-    data = get(resolve(app["url"]), show=True)
+# ---- Controllo di compatibilita': prima di installare, guarda dentro il pacchetto cosa serve e lo confronta con questo sistema ----
+LIBDIRS = [d for d in os.environ.get("R36S_LIBDIRS", "").split(":") if d] or [
+    "/lib", "/usr/lib", "/lib64", "/usr/lib64", "/usr/local/lib", "/lib/aarch64-linux-gnu", "/usr/lib/aarch64-linux-gnu"]
+SKIP_EXT = (".png", ".jpg", ".jpeg", ".gif", ".json", ".txt", ".md", ".ogg", ".mp3", ".wav", ".ttf", ".otf", ".gptk", ".zip", ".squashfs", ".dat", ".bin")
+SCRIPT_EXT = (".sh", ".py", ".lua", ".cfg", ".ini")
+# cose che esistono solo su dArkOS: uno script che le usa su ZyperOS si blocca o non trova i file
+DARK_ONLY = ("/opt/inttools", "/home/ark", "libmali.so")
+EM_NAMES = {3: "x86", 8: "MIPS", 20: "PowerPC", 40: "ARM 32 bit", 62: "x86-64", 183: "ARM 64 bit", 243: "RISC-V"}
+# CPU di questo sistema (uname) -> tipo di ELF che gira, piu' quello a 32 bit se ha il suo caricatore
+SYS_MACHINE = {"aarch64": 183, "arm64": 183, "armv7l": 40, "armv8l": 40, "x86_64": 62, "amd64": 62, "i686": 3, "i386": 3, "riscv64": 243}.get(os.uname().machine)
+COMPAT32 = {183: (40, "/lib/ld-linux-armhf.so.3"), 62: (3, "/lib/ld-linux.so.2")}
+
+
+class CompatWarning(Exception):
+    pass
+
+
+def elf_info(data):
+    """(macchina, [librerie richieste]) di un ELF; None se non lo e'. Le librerie solo per i 64 bit little-endian."""
+    import struct
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[5] != 1:
+        return None
+    machine = struct.unpack_from("<H", data, 18)[0]
+    if data[4] != 2:
+        return machine, None
+    phoff, = struct.unpack_from("<Q", data, 32)
+    phentsize, phnum = struct.unpack_from("<HH", data, 54)
+    loads, dyn = [], None
+    for k in range(phnum):
+        o = phoff + k * phentsize
+        if o + 56 > len(data):
+            break
+        ptype, _fl, off, vaddr, _pa, filesz = struct.unpack_from("<IIQQQQ", data, o)
+        if ptype == 1:
+            loads.append((vaddr, off, filesz))
+        elif ptype == 2:
+            dyn = (off, filesz)
+
+    def to_off(v):
+        for va, off, sz in loads:
+            if va <= v < va + sz:
+                return off + v - va
+        return None
+    if not dyn:
+        return machine, []
+    needed, strtab = [], None
+    for o in range(dyn[0], min(dyn[0] + dyn[1], len(data) - 15), 16):
+        tag, val = struct.unpack_from("<qQ", data, o)
+        if tag == 0:
+            break
+        if tag == 1:
+            needed.append(val)
+        elif tag == 5:
+            strtab = to_off(val)
+    if strtab is None:
+        return machine, []
+    names = []
+    for v in needed:
+        a = strtab + v
+        b = data.find(b"\0", a)
+        if a < len(data) and b > a:
+            names.append(data[a:b].decode("latin1"))
+    return machine, names
+
+
+def lib_here(name):
+    return any(os.path.exists(os.path.join(ROOT + d, name)) for d in LIBDIRS)
+
+
+def compat_issues(z):
+    """Lista di problemi probabili di questo pacchetto su questo sistema (vuota = nessun problema visto)."""
+    members = [i for i in z.infolist() if not i.is_dir()]
+    bundled = {os.path.basename(i.filename) for i in members}
+    missing, other = [], []
+    for i in members:
+        low = i.filename.lower()
+        if i.file_size < 64 or low.endswith(SKIP_EXT):
+            continue
+        with z.open(i) as f:
+            head = f.read(4)
+        if head == b"\x7fELF":
+            info = elf_info(z.read(i))
+            if not info:
+                continue
+            machine, libs = info
+            if SYS_MACHINE and machine != SYS_MACHINE:
+                alt = COMPAT32.get(SYS_MACHINE)   # un 32 bit gira solo se il sistema ha il suo caricatore
+                if not (alt and machine == alt[0] and os.path.exists(ROOT + alt[1])):
+                    other.append(tr("programma per un'altra CPU (%s)", "program for another CPU (%s)") % EM_NAMES.get(machine, machine))
+            for n in libs or []:
+                if n not in bundled and not lib_here(n) and n not in missing:
+                    missing.append(n)
+        elif ZY and low.endswith(SCRIPT_EXT) and i.file_size < 400000:
+            text = z.read(i).decode("latin1")
+            if "zyperos" in text.lower():   # lo script sa gia' di ZyperOS: ha un suo ramo, non e' un problema
+                continue
+            for needle in DARK_ONLY:
+                if needle in text:
+                    other.append(tr("usa %s (solo dArkOS) in %s", "uses %s (dArkOS only) in %s") % (needle, os.path.basename(i.filename)))
+    out = []
+    if missing:
+        out.append((tr("manca ", "missing ") if len(missing) == 1 else tr("mancano ", "missing ")) + ", ".join(missing[:2]) + (f" +{len(missing) - 2}" if len(missing) > 2 else ""))
+    seen = set()
+    for m in other:
+        if m not in seen:
+            seen.add(m)
+            out.append(m)
+    return out
+
+
+def install(app, force=False):
+    cached = os.path.join(cache_dir(), f"pkg-{app['sha256']}.zip")   # un'installazione rifatta dopo l'avviso non riscarica
+    data = open(cached, "rb").read() if os.path.exists(cached) and hashlib.sha256(open(cached, "rb").read()).hexdigest() == app["sha256"] else None
+    if data is None:
+        progress(0, tr("Scarico...", "Downloading..."))
+        data = get(resolve(app["url"]), show=True)
     progress(86, tr("Controllo il file", "Checking the file"))
     if hashlib.sha256(data).hexdigest() != app["sha256"]:
         raise RuntimeError(tr("hash non corrisponde: installazione annullata", "hash mismatch: installation cancelled"))
@@ -164,6 +287,14 @@ def install(app):
         if app["type"] == "root" and name.rstrip("/") not in ROOT_PARENTS and not name.startswith(ROOT_ALLOWED):
             raise RuntimeError(tr(f"percorso non consentito: {name}", f"path not allowed: {name}"))
         files.append(dest)
+    if not force and ENV not in (app.get("tested") or []):   # se l'abbiamo provata su questo sistema non c'e' niente da avvisare
+        issues = compat_issues(z)
+        if issues:
+            try:
+                open(cached, "wb").write(data)
+            except OSError:
+                pass
+            raise CompatWarning(issues[0] + (f" (+{len(issues) - 1})" if len(issues) > 1 else ""))
     progress(90, tr("Copio i file", "Copying files"))
     z.extractall(base)
     for i, f in zip(z.infolist(), files):
@@ -190,6 +321,10 @@ def install(app):
     info = register(app, base, z)
     s[app["id"]] = {"version": app["version"], "files": files, "gamelist": info}
     save_state(s)
+    try:
+        os.remove(cached)
+    except OSError:
+        pass
 
 
 def zy_port_json(app, base, files):
@@ -208,7 +343,7 @@ def zy_port_json(app, base, files):
             return []  # l'autore l'ha gia' messo
     path = os.path.join(base, top[0], "port.json")
     doc = {"version": 2, "name": os.path.splitext(launcher)[0] + ".zip", "items": [launcher] + [d + "/" for d in top],
-           "items_opt": [], "attr": {"title": app["name"], "porter": ["R36S Store"], "desc": desc(app), "inst": "",
+           "items_opt": [], "attr": {"title": app["name"], "porter": [STORE_NAME], "desc": desc(app), "inst": "",
                                      "genres": ["homebrew"], "image": {}, "rtr": False, "exp": False, "runtime": None,
                                      "reqs": []}}
     with open(path, "w") as f:
@@ -383,7 +518,7 @@ def menu():
     changed = False
     while True:
         items = [x for a in cat.values() for x in (a["id"], label(a, st))]
-        rc, choice = dialog("--backtitle", tr("R36S Store  -  A: scegli   B: esci", "R36S Store  -  A: select   B: exit"), "--title", tr("App disponibili", "Available apps"), "--ok-label", tr("Apri", "Open"), "--cancel-label", tr("Esci", "Exit"), "--menu", tr("[x] = installata", "[x] = installed"), "20", "62", "12", *items)
+        rc, choice = dialog("--backtitle", STORE_NAME + tr("  -  A: scegli   B: esci", "  -  A: select   B: exit"), "--title", tr("App disponibili", "Available apps"), "--ok-label", tr("Apri", "Open"), "--cancel-label", tr("Esci", "Exit"), "--menu", tr("[x] = installata", "[x] = installed"), "20", "62", "12", *items)
         if rc != 0:
             if changed:
                 dialog("--infobox", tr("Aggiorno la lista di EmulationStation...\n\nRiparte tra un attimo.", "Refreshing EmulationStation...\n\nIt restarts in a moment."), "7", "50")
@@ -392,7 +527,7 @@ def menu():
         v = installed_version(a, st)
         can_remove = choice in st
         newer = v is not None and vkey(v) < vkey(a["version"])
-        args = ["--backtitle", "R36S Store", "--title", a["name"], "--no-label", tr("Indietro", "Back")]
+        args = ["--backtitle", STORE_NAME, "--title", a["name"], "--no-label", tr("Indietro", "Back")]
         if v is None:
             args += ["--yes-label", tr("Installa", "Install")]
         else:
@@ -489,7 +624,7 @@ def ports_entry(on):
         os.chmod(stub, 0o755)
         g = ET.SubElement(root, "game")
         ET.SubElement(g, "path").text = "./R36S Store.sh"
-        ET.SubElement(g, "name").text = "R36S Store"
+        ET.SubElement(g, "name").text = STORE_NAME
         ET.SubElement(g, "desc").text = tr("Installa homebrew e strumenti su R36S con un click.", "Install homebrew and tools on R36S with one click.")
         ET.SubElement(g, "genre").text = "Homebrew"
         icon = os.path.join(HERE, "store-icon.png")
@@ -563,7 +698,8 @@ def list_tsv():
                                            desc(a), a.get("license", ""), where(a),
                                            launch_path(a) if a["id"] in st else "",
                                            "" if a.get("downloads") is None else str(a["downloads"]),
-                                           ",".join(a.get("tested", [])), ",".join(a.get("broken", [])))))  # 0 e' un valore vero: non va svuotato
+                                           ",".join(a.get("tested", [])), ",".join(a.get("broken", [])),
+                                           a["description"], a.get("description_it") or a["description"])))  # 0 e' un valore vero: non va svuotato
 
 
 if __name__ == "__main__":
@@ -573,6 +709,9 @@ if __name__ == "__main__":
     elif a[0] == "list":
         for x in catalog().values():
             print(x["id"], x["version"], "-", desc(x))
+    elif a[0] == "compat" and len(a) > 1:   # prova: python3 r36s-store.py compat pacchetto.zip
+        found = compat_issues(zipfile.ZipFile(a[1]))
+        print("\n".join(found) if found else "ok")
     elif a[0] == "relang":
         try:
             relang()
@@ -611,10 +750,13 @@ if __name__ == "__main__":
                 cat = catalog()
                 if a[1] not in cat:
                     raise RuntimeError(tr(f"app non trovata: {a[1]}", f"app not found: {a[1]}"))
-                install(cat[a[1]])
+                install(cat[a[1]], len(a) > 2 and a[2] == "force")
             else:
                 remove(a[1])
             print("ok")
+        except CompatWarning as e:   # la UI chiede conferma e rilancia con "force"
+            print(f"COMPAT:{e}")
+            sys.exit(5)
         except Exception as e:  # messaggio breve per l'interfaccia, senza traceback
             print(f"{tr('ERRORE', 'ERROR')}: {e}", file=sys.stderr)
             sys.exit(1)

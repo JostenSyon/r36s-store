@@ -113,22 +113,33 @@ def render(accent, mode="kraft"):
 def png(C, scale=4):
     h, w = len(C) * scale, len(C[0]) * scale
     raw = bytearray()
-    for y in range(h):
-        raw.append(0)
-        for x in range(w):
-            raw += bytes(C[y // scale][x // scale] or (0, 0, 0, 0))
+    for srow in C:   # una riga sorgente = una riga di byte (ogni pixel ripetuto), poi la riga si ripete scale volte
+        line = b"\x00" + b"".join(bytes(c or (0, 0, 0, 0)) * scale for c in srow)
+        raw += line * scale
 
     def ch(t, d):
         b = struct.pack(">I", len(d)) + t + d
         return b + struct.pack(">I", zlib.crc32(t + d))
     return (b"\x89PNG\r\n\x1a\n" + ch(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
-            + ch(b"IDAT", zlib.compress(bytes(raw), 9)) + ch(b"IEND", b""))
+            + ch(b"IDAT", zlib.compress(bytes(raw), 6)) + ch(b"IEND", b""))
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
-    data = png(render(parse(sys.argv[2] if len(sys.argv) > 2 else "lime"), sys.argv[3] if len(sys.argv) > 3 else "kraft"))
+    accent, mode = parse(sys.argv[2] if len(sys.argv) > 2 else "lime"), sys.argv[3] if len(sys.argv) > 3 else "kraft"
+    # le combinazioni gia' disegnate si tengono da parte: ricambiare icona o tornare su una gia' vista e' immediato
+    cdir = os.path.join(os.environ.get("USERDATA_PATH") or os.path.expanduser("~"), ".r36s-store-cache")
+    cfile = os.path.join(cdir, "icon-%s-%02x%02x%02x.png" % ((mode,) + tuple(accent)[:3]))
+    try:
+        data = open(cfile, "rb").read()
+    except OSError:
+        data = png(render(accent, mode))
+        try:
+            os.makedirs(cdir, exist_ok=True)
+            open(cfile, "wb").write(data)
+        except OSError:
+            pass
     tmp = sys.argv[1] + ".tmp"
     open(tmp, "wb").write(data)
     os.replace(tmp, sys.argv[1])

@@ -11,6 +11,7 @@
  * Variabili utili per le prove: R36S_CLIENT (percorso di r36s-store.py), R36S_FONT,
  * R36S_UI_SHOT=file.bmp (salva una schermata e esce), R36S_UI_SELECT=n, R36S_UI_FOCUS=1.
  */
+/* nome mostrato (una sola riga da cambiare per un rebrand; il nome del file R36S Store.sh NON cambia) */
 #include <SDL.h>
 #include <SDL_ttf.h>
 #include <SDL_image.h>
@@ -25,6 +26,9 @@
 #include <signal.h>
 #include <unistd.h>
 #include "pad.h"   /* tasti dal pad senza PortMaster (R36S_PAD=1, ZyperOS) */
+
+/* nome mostrato: una sola riga da cambiare per un rebrand (il nome del file R36S Store.sh NON cambia) */
+#define STORE_NAME "R36S Store"
 
 #define W 640
 #define H 480
@@ -41,7 +45,7 @@
 
 typedef struct {
     char id[48], name[64], version[32], installed[32], status[16], author[48], type[16];
-    char icon[512], desc[512], license[64], where[160], launch[512], tested[40], broken[40];
+    char icon[512], desc[512], desc_it[512], license[64], where[160], launch[512], tested[40], broken[40];
     long downloads; /* -1 se non si sa */
     int removable;
     SDL_Texture *tex;
@@ -95,11 +99,11 @@ enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_A
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
        T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_THEME_CARD, T_THEME_CARD2, T_HINT_SET,
        T_CHECKING, T_UPTODATE, T_UPDATED, T_ABOUT_VER, T_ABOUT_CAT, T_ABOUT_APPS, T_ABOUT_BUILTIN, T_ABOUT_DESC, T_BYE, T_REFRESHING, T_LAUNCHING, T_SRC_ONLINE, T_SRC_CACHE,
-       T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2, T_CANCEL, T_TESTED, T_Q_UNTESTED, T_Q_UNTESTED2, T_BROKEN, T_BROKEN2,
+       T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2, T_CANCEL, T_TESTED, T_Q_UNTESTED, T_Q_UNTESTED2, T_BROKEN, T_BROKEN2, T_Q_COMPAT,
        T_COUNT };
 
 static const char *STR[T_COUNT][2] = {
-    [T_TAGLINE] = {"Homebrew and tools for R36S", "Homebrew e strumenti per R36S"},
+    [T_TAGLINE] = {"The handheld app store", "Lo store di app per console portatili"},
     [T_LOADING] = {"Loading the catalog...", "Carico il catalogo..."},
     [T_INSTALL] = {"Install", "Installa"},
     [T_UPDATE] = {"Update", "Aggiorna"},
@@ -118,6 +122,7 @@ static const char *STR[T_COUNT][2] = {
     [T_TESTED] = {"Tested on", "Testata su"},
     [T_Q_UNTESTED] = {"Not tested on %s", "Non testata su %s"},
     [T_Q_UNTESTED2] = {"Install anyway?", "Installare comunque?"},
+    [T_Q_COMPAT] = {"It may not work on this system", "Potrebbe non funzionare su questo sistema"},
     [T_BROKEN] = {"Does not work on %s", "Non funziona su %s"},
     [T_BROKEN2] = {"It cannot be installed here", "Qui non si puo' installare"},
     [T_UPD_NOW] = {"Update Available", "Aggiornabile"},
@@ -156,7 +161,7 @@ static const char *STR[T_COUNT][2] = {
     [T_CHECKING] = {"Checking for updates...", "Cerco aggiornamenti..."},
     [T_UPTODATE] = {"The store is up to date", "Lo store e' aggiornato"},
     [T_UPDATED] = {"Updated to %s. Open the store again.", "Aggiornato alla %s. Riapri lo store."},
-    [T_ABOUT_VER] = {"R36S Store %s", "R36S Store %s"},
+    [T_ABOUT_VER] = {STORE_NAME " %s", STORE_NAME " %s"},
     [T_ABOUT_CAT] = {"Catalog: %s", "Catalogo: %s"},
     [T_ABOUT_APPS] = {"%d apps in the catalog", "%d app nel catalogo"},
     [T_ABOUT_BUILTIN] = {"built into this file", "incluso in questo file"},
@@ -168,12 +173,12 @@ static const char *STR[T_COUNT][2] = {
     [T_PORTS_ROW] = {"Show in Ports", "Mostra in Ports"},
     [T_YES] = {"Yes", "Si'"},
     [T_NO] = {"No", "No"},
-    [T_Q_PORTS1] = {"Show R36S Store in Ports too?", "Mostrare R36S Store anche in Ports?"},
+    [T_Q_PORTS1] = {"Show " STORE_NAME " in Ports too?", "Mostrare " STORE_NAME " anche in Ports?"},
     [T_Q_PORTS2] = {"A shortcut is added to the Ports menu", "Si aggiunge un collegamento al menu Ports"},
     [T_Q_NEWSTORE1] = {"Store %s is available", "Disponibile lo store %s"},
     [T_Q_NEWSTORE2] = {"Update now?", "Aggiornare ora?"},
     [T_CANCEL] = {"B: cancel", "B: annulla"},
-    [T_ABOUT_DESC] = {"Install homebrew and tools on R36S with one click.", "Installa homebrew e strumenti su R36S con un click."},
+    [T_ABOUT_DESC] = {"The handheld app store. Homebrew and tools in one click.", "Lo store di app per console portatili. Homebrew e strumenti con un click."},
 };
 
 static int lang = 0; /* 0 = English (default), 1 = Italiano */
@@ -283,7 +288,15 @@ static void dash_h(int x, int y, int w, SDL_Color c) {
     for (int i = 0; i < w; i += 15) { SDL_Rect r = {x + i, y, i + 10 > w ? w - i : 10, 2}; SDL_RenderFillRect(ren, &r); }
 }
 
+/* Cache dei testi: lo stesso testo, con lo stesso carattere e colore, si disegna di continuo (a ogni tasto si ridisegna tutto).
+ * Crearne la texture ogni volta e' il costo grosso sulla console: qui si tiene l'ultima versione di ogni testo. */
+#define TC_N 192
+static struct TextCache { TTF_Font *f; SDL_Color c; char s[160]; SDL_Texture *t; int w, h; } tcache[TC_N];
+static int tc_next = 0;
+
 static int text_w(TTF_Font *f, const char *s) {
+    for (int i = 0; i < TC_N; i++)
+        if (tcache[i].t && tcache[i].f == f && !strcmp(tcache[i].s, s)) return tcache[i].w;
     int w = 0, h = 0;
     TTF_SizeUTF8(f, s, &w, &h);
     return w;
@@ -292,43 +305,71 @@ static int text_w(TTF_Font *f, const char *s) {
 /* disegna s con l'angolo in alto a sinistra in (x,y); right=1 allinea a destra; ritorna la larghezza */
 static int draw_text(TTF_Font *f, const char *s, int x, int y, SDL_Color c, int right) {
     if (!s || !*s) return 0;
-    SDL_Surface *sf = TTF_RenderUTF8_Blended(f, s, c);
-    if (!sf) return 0;
-    SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
-    SDL_Rect d = {right ? x - sf->w : x, y, sf->w, sf->h};
-    int w = sf->w;
-    SDL_RenderCopy(ren, t, NULL, &d);
-    SDL_DestroyTexture(t);
-    SDL_FreeSurface(sf);
-    return w;
+    struct TextCache *e = NULL;
+    size_t len = strlen(s);
+    if (len < sizeof tcache[0].s) {
+        for (int i = 0; i < TC_N; i++) {
+            struct TextCache *k = &tcache[i];
+            if (k->t && k->f == f && k->c.r == c.r && k->c.g == c.g && k->c.b == c.b && k->c.a == c.a && !strcmp(k->s, s)) { e = k; break; }
+        }
+    }
+    if (!e) {
+        SDL_Surface *sf = TTF_RenderUTF8_Blended(f, s, c);
+        if (!sf) return 0;
+        SDL_Texture *t = SDL_CreateTextureFromSurface(ren, sf);
+        int w = sf->w, h = sf->h;
+        SDL_FreeSurface(sf);
+        if (len >= sizeof tcache[0].s) {   /* troppo lungo per la cache: si disegna e basta */
+            SDL_Rect d = {right ? x - w : x, y, w, h};
+            SDL_RenderCopy(ren, t, NULL, &d);
+            SDL_DestroyTexture(t);
+            return w;
+        }
+        e = &tcache[tc_next];
+        tc_next = (tc_next + 1) % TC_N;
+        if (e->t) SDL_DestroyTexture(e->t);
+        e->f = f; e->c = c; e->t = t; e->w = w; e->h = h;
+        snprintf(e->s, sizeof e->s, "%s", s);
+    }
+    SDL_Rect d = {right ? x - e->w : x, y, e->w, e->h};
+    SDL_RenderCopy(ren, e->t, NULL, &d);
+    return e->w;
 }
 
 
 static int splash_ok = 0; /* 1 se il logo e' stato caricato (per il log) */
 
-/* schermata di avvio: sempre su nero, come il logo */
+/* schermata di avvio e di uscita. dArkOS: sempre su nero, con il logo R36S (l'icona classica e' solo di dArkOS).
+ * ZyperOS: l'icona scelta nelle impostazioni (la stessa dello scaffale Ports, busta nel colore giusto) sul colore del tema. */
 static void splash(const char *msg) {
+    int bag = zy_env && access(ZY_ICON, R_OK) == 0;
+    SDL_Color bg = bag ? C_BG : RGB(0, 0, 0);
+    SDL_Color c_tag = bag && theme >= 2 ? RGB(96, 72, 46) : RGB(150, 152, 204);
+    SDL_Color c_msg = bag && theme >= 2 ? RGB(150, 112, 70) : RGB(122, 70, 230);
+    SDL_Color c_name = bag ? C_TEXT : RGB(238, 238, 255);
     char path[PATH_MAX + 32];
     snprintf(path, sizeof path, "%s", client);
     char *sl = strrchr(path, '/');
     snprintf(sl ? sl + 1 : path, 32, "splash-logo.png");
-    set_color(RGB(0, 0, 0));
+    set_color(bg);
     SDL_RenderClear(ren);
-    SDL_Surface *s = IMG_Load(path);
+    SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
     splash_ok = s != NULL;
     if (s) {
         SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
-        SDL_Rect d = {(W - 300) / 2, 16, 300, 300};
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        int side = bag ? 256 : 300;
+        SDL_Rect d = {(W - side) / 2, bag ? 70 : 16, side, side};
         SDL_RenderCopy(ren, t, NULL, &d);
         SDL_DestroyTexture(t);
         SDL_FreeSurface(s);
     } else {
-        int tw = text_w(f_big, "R36S Store");
-        draw_text(f_big, "R36S Store", (W - tw) / 2, 150, RGB(238, 238, 255), 0);
+        int tw = text_w(f_big, STORE_NAME);
+        draw_text(f_big, STORE_NAME, (W - tw) / 2, 150, c_name, 0);
     }
     const char *l1 = L(T_TAGLINE), *l2 = msg;
-    draw_text(f_med, l1, (W - text_w(f_med, l1)) / 2, 340, RGB(150, 152, 204), 0);
-    draw_text(f_small, l2, (W - text_w(f_small, l2)) / 2, H - 34, RGB(122, 70, 230), 0);
+    draw_text(f_med, l1, (W - text_w(f_med, l1)) / 2, bag ? 358 : 340, c_tag, 0);
+    draw_text(f_small, l2, (W - text_w(f_small, l2)) / 2, H - 34, c_msg, 0);
     SDL_RenderPresent(ren);
 }
 
@@ -469,10 +510,10 @@ static void load_apps(void) {
     char line[2048];
     while (napp < MAX_APPS && fgets(line, sizeof line, p)) {
         line[strcspn(line, "\r\n")] = 0;
-        char *f[16] = {0};
+        char *f[18] = {0};
         char *cur = line;
         int k = 0;
-        while (k < 16) {
+        while (k < 18) {
             f[k++] = cur;
             char *t = strchr(cur, '\t');
             if (!t) break;
@@ -498,6 +539,7 @@ static void load_apps(void) {
         a->downloads = (k > 13 && f[13][0]) ? atol(f[13]) : -1;
         if (k > 14) snprintf(a->tested, sizeof a->tested, "%s", f[14]);
         if (k > 15) snprintf(a->broken, sizeof a->broken, "%s", f[15]);
+        if (k > 17) { snprintf(a->desc, sizeof a->desc, "%s", f[16]); snprintf(a->desc_it, sizeof a->desc_it, "%s", f[17]); }   /* le due lingue: il cambio lingua non richiede di rileggere il catalogo */
         napp++;
     }
     pclose(p);
@@ -554,7 +596,7 @@ static void draw_screen(State *st) {
     /* barra in alto (nel tema Cartone: striscia di cartone con la linea tratteggiata da strappare) */
     SDL_Color hd = theme >= 2 ? RGB(96, 72, 46) : C_DIM;
     if (theme >= 2) { fill(0, 0, W, 40, C_BAR); dash_h(6, 41, W - 12, RGB(150, 112, 70)); }
-    draw_text(f_small, "R36S Store", 16, 12, hd, 0);
+    draw_text(f_small, STORE_NAME, 16, 12, hd, 0);
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
     char cnt[32];
@@ -660,7 +702,7 @@ static void draw_screen(State *st) {
         }
         int dy = iy + 128 + 22;   /* la descrizione sta sotto l'ultima riga delle informazioni */
         if (yy + 28 > dy) dy = yy + 28;
-        draw_wrapped(f_norm, a->desc, CARD_X + 14, dy, CARD_W - 28, 7, C_TEXT);
+        draw_wrapped(f_norm, lang && a->desc_it[0] ? a->desc_it : a->desc, CARD_X + 14, dy, CARD_W - 28, 7, C_TEXT);
 
         /* pulsanti, da sinistra: Avvia, azione principale, Rimuovi */
         int kinds[3], n = buttons(a, kinds);
@@ -788,6 +830,20 @@ static void do_action(State *st, int remove_it) {
     g_st = st;
     draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 0, name);
     int rc = run_client_c(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING), !remove_it);
+    if (!remove_it && rc == 5 && !strncmp(out, "COMPAT:", 7)) {   /* il controllo di compatibilita' ha trovato problemi: si chiede */
+        char why[512];
+        snprintf(why, sizeof why, "%s", out + 7);
+        if (confirm(st, L(T_Q_COMPAT), why)) {
+            snprintf(args, sizeof args, "install %s force", id);
+            draw_progress(L(T_INSTALLING), 0, name);
+            rc = run_client_c(args, out, sizeof out, L(T_INSTALLING), 1);
+        } else {
+            draw_screen(st);
+            present();
+            st->focus = 0;
+            return;
+        }
+    }
 
     load_apps();
     for (int i = 0; i < napp; i++)
@@ -822,7 +878,14 @@ static void about(State *st) {
     snprintf(l[0], sizeof l[0], L(T_ABOUT_VER), store_version);
     snprintf(l[1], sizeof l[1], "%s", L(T_ABOUT_DESC));
     char kind[64] = "";
-    run_client("source", kind, sizeof kind, "");
+    {   /* la provenienza la scrive il client quando carica il catalogo: nessuna nuova richiesta di rete aprendo Informazioni */
+        char sp[PATH_MAX + 64];
+        const char *rt = getenv("R36S_ROOT"), *hm = getenv("HOME");
+        snprintf(sp, sizeof sp, "%s/.r36s-store-cache/source.txt", rt && *rt ? rt : hm ? hm : "");
+        FILE *sf = fopen(sp, "r");
+        if (sf) { if (fgets(kind, sizeof kind, sf)) kind[strcspn(kind, "\r\n")] = 0; fclose(sf); }
+        else run_client("source", kind, sizeof kind, "");
+    }
     snprintf(l[2], sizeof l[2], L(T_ABOUT_CAT), !strcmp(kind, "online") ? L(T_SRC_ONLINE) : !strcmp(kind, "cache") ? L(T_SRC_CACHE) : L(T_ABOUT_BUILTIN));
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
     draw_screen(st);
@@ -930,8 +993,8 @@ static void settings(State *st) {
             /* riscrive le descrizioni delle app installate nelle liste di ES; se cambia qualcosa ES va riavviato all'uscita */
             char o[128] = "";
             int n = 0;
-            if (run_client("relang", o, sizeof o, "") == 0 && sscanf(o, "OK:RELANG %d", &n) == 1 && n > 0) changed = 1;
-            load_apps();
+            if (!zy_env && run_client("relang", o, sizeof o, "") == 0 && sscanf(o, "OK:RELANG %d", &n) == 1 && n > 0) changed = 1;   /* ZyperOS non ha le liste di ES */
+            /* la lista non si rilegge: le descrizioni nelle due lingue ci sono gia' */
         }
         else if (act && sel == 1) { { int n = zy_env ? 4 : 3; apply_theme((theme + (k == SDLK_LEFT ? n - 1 : 1)) % n); } save_cfg(); }
         else if (act && sel == 2 && zy_env) {
@@ -999,7 +1062,7 @@ int main(int argc, char **argv) {
 #ifndef __APPLE__
         wf = SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
-        win = SDL_CreateWindow("R36S Store", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, wf);
+        win = SDL_CreateWindow(STORE_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, wf);
         if (!win) {
             fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
             return 3;
