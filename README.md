@@ -16,6 +16,19 @@ their authors' own GitHub Releases, checked with a sha256.
 
 The store updates itself from **Settings** (Start button). It can also add a shortcut in **Ports**.
 
+## Icons
+
+<table>
+<tr>
+<td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Cardboard bag"><br><sub>Cardboard bag</sub></td>
+<td align="center"><img src="docs/img/icon-white.png" width="96" alt="White bag, accent console"><br><sub>White bag</sub></td>
+<td align="center"><img src="docs/img/icon-accent.png" width="96" alt="Accent bag, white console"><br><sub>Accent bag</sub></td>
+<td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Classic icon"><br><sub>Classic (dArkOS only)</sub></td>
+</tr>
+</table>
+
+On **ZyperOS** you pick the icon in **Settings**. The white and accent bags are customizable: they follow the accent colour you choose in ZyperOS (shown here in lime). The classic icon is exclusive to dArkOS.
+
 ## Screenshots
 
 <table>
