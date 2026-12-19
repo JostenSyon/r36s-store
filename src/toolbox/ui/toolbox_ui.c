@@ -488,7 +488,7 @@ static int copy_file(const char *from, const char *to) {
     fclose(a);
     return fclose(b) || bad ? -1 : 0;
 }
-static int edit_boot(const Op *ops, int nops) {
+static int edit_boot_inner(const Op *ops, int nops) {
     char path[400], bak[420], tmp[420];
     snprintf(path, sizeof path, "%s/r36s-boot.txt", bootdir);
 #ifdef __linux__
@@ -517,6 +517,15 @@ static int edit_boot(const Op *ops, int nops) {
     if (rename(tmp, path)) { remove(tmp); return -1; }
     sync();
     return 0;
+}
+/* Dopo ogni scrittura: dati su disco e partizione di nuovo in sola lettura, mai lasciata aperta in scrittura (un riavvio o un cavo staccato a meta la rovinerebbe) */
+static int edit_boot(const Op *ops, int nops) {
+    int r = edit_boot_inner(ops, nops);
+    sync();
+#ifdef __linux__
+    if (bootdev[0]) mount(bootdev, bootdir, "vfat", MS_REMOUNT | MS_RDONLY, NULL);
+#endif
+    return r;
 }
 static int verify_boot(const char *key, const char *val) {   /* rilegge il file: la riga deve esserci */
     char path[400], want[120];
