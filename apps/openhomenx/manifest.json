@@ -16,5 +16,11 @@
   "auto_update": {
     "repo": "JostenSyon/OpenHomeNX",
     "asset": "OpenHomeNX-port-v*.zip"
-  }
+  },
+  "tested": [
+    "darkos"
+  ],
+  "broken": [
+    "zyperos"
+  ]
 }

@@ -16,5 +16,9 @@
   "auto_update": {
     "repo": "hyankov/free-hunt-1943",
     "asset": "freehunt1943.zip"
-  }
+  },
+  "tested": [
+    "darkos",
+    "zyperos"
+  ]
 }

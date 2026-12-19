@@ -12,5 +12,11 @@
   "url": "https://github.com/JostenSyon/r36s-store/releases/download/sysinfo-v1.1.0/sysinfo-1.1.0.zip",
   "sha256": "00b86e867d0d3b9129a895f0e37e7354d2cd18e1007ea109b5bbec14fb0a4da2",
   "license": "MIT",
-  "source": "https://github.com/JostenSyon/r36s-store"
+  "source": "https://github.com/JostenSyon/r36s-store",
+  "tested": [
+    "darkos"
+  ],
+  "broken": [
+    "zyperos"
+  ]
 }

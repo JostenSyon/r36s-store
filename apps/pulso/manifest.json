@@ -15,5 +15,9 @@
   "auto_update": {
     "repo": "JostenSyon/pulso36",
     "asset": "pulso36.zip"
-  }
+  },
+  "tested": [
+    "darkos",
+    "zyperos"
+  ]
 }
