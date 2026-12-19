@@ -543,6 +543,31 @@ static void apply_choice(void) {
     snprintf(cfmsg, sizeof cfmsg, "Done. Restart the console to apply.");
     if (dtbmode) board_load(); else dtb_load();
 }
+/* Il colore della luce che ZyperOS conosce sta in r36s-boot.txt (zy_light=green|blue): MENU > LED Lights > Color lo legge da li.
+ * Qui lo si legge e lo si scrive senza togliere la SD dalla console. */
+static char ledmsg[100] = "";
+static void light_load(void) {   /* se il file dice green o blue e non c e una scelta salvata, parte da quella */
+    if (ledcombo) return;
+    if (!bootdir[0]) find_boot();
+    if (!bootdir[0]) return;
+    char p[400]; snprintf(p, sizeof p, "%s/r36s-boot.txt", bootdir);
+    FILE *f = fopen(p, "r");
+    for (char l[300]; f && fgets(l, sizeof l, f);) {
+        if (!strncmp(l, "zy_light=green", 14)) ledcombo = 1;
+        if (!strncmp(l, "zy_light=blue", 13)) ledcombo = 2;
+    }
+    if (f) fclose(f);
+}
+static void light_save(void) {
+    ledmsg[0] = 0;
+    if (ledcombo != 1 && ledcombo != 2) return;   /* solo rosso: non c e niente da dire a ZyperOS */
+    if (!bootdir[0]) find_boot();
+    if (!bootdir[0]) { snprintf(ledmsg, sizeof ledmsg, "Boot partition not found: not saved"); return; }
+    const char *v = ledcombo == 1 ? "green" : "blue";
+    Op op[1] = {{"zy_light", v}};
+    if (edit_boot(op, 1) || !verify_boot("zy_light", v)) snprintf(ledmsg, sizeof ledmsg, "Could not save to the boot file");
+    else snprintf(ledmsg, sizeof ledmsg, "Saved to the boot file: light %s", v);
+}
 static int aprog = 0;
 static void draw_confirm(void) {
     panel(dtbmode ? "Change board" : "Change panel");
@@ -854,7 +879,8 @@ static void draw_ledask(int sel) {
         rrect(px + pw - 84, y + 11, 22, 22, 11, COL_RED, 255);                 /* i colori, come li vedi sulla console */
         if (i < 2) rrect(px + pw - 56, y + 11, 22, 22, 11, a[i], 255);
     }
-    text(F_SMALL, "Look at the light on your console: it is red when charging", px + pw / 2, py + 322, C_SUB, 1);
+    text(F_SMALL, "The light is red when charging", px + pw / 2, py + 312, C_SUB, 1);
+    text(F_SMALL, "Saved for ZyperOS too (LED Lights > Color)", px + pw / 2, py + 336, C_SUB, 1);
     int fx = px + 56, fy = py + ph - 30;
     hint(&fx, fy, "A", "Choose"); hint(&fx, fy, "B", "Back");
 }
@@ -877,10 +903,10 @@ static void draw_ledcolor(int sel) {
         if (i == 0 || (!single && i == 1)) rrect(px + pw - 84, y + 9, 22, 22, 11, i == 0 ? COL_RED : other, 255);
         if (i == 2) { rrect(px + pw - 84, y + 9, 22, 22, 11, COL_RED, 255); rrect(px + pw - 56, y + 9, 22, 22, 11, other, 255); }
     }
-    char l[96]; snprintf(l, sizeof l, "Using: %s", curcand >= 0 ? cands[curcand].name : "-");
+    char l[96]; if (ledmsg[0]) snprintf(l, sizeof l, "%s", ledmsg); else snprintf(l, sizeof l, "Using: %s", curcand >= 0 ? cands[curcand].name : "-");
     text(F_SMALL, l, px + pw / 2, py + 342, C_SUB, 1);
     int fx = px + 56, fy = py + ph - 24;
-    hint(&fx, fy, "A", "Choose"); hint(&fx, fy, "Start", "Change colors"); hint(&fx, fy, "B", "Back");
+    hint(&fx, fy, "A", "Choose"); hint(&fx, fy, "Start", "Light colors"); hint(&fx, fy, "B", "Back");
 }
 
 static void draw_dtb(void) {
@@ -956,6 +982,7 @@ int main(int argc, char **argv) {
     const char *pg = getenv("TOOLBOX_PAGE");   /* prove: buttons|screen, TOOLBOX_PATTERN=n, TOOLBOX_PRESSED=1,3 */
     if (pg && !strcmp(pg, "buttons")) page = P_BUTTONS;
     if (pg && !strcmp(pg, "screen")) page = P_SCREEN;
+    if (getenv("TOOLBOX_SAVELIGHT")) { ledcombo = atoi(getenv("TOOLBOX_SAVELIGHT")); light_save(); page = P_LEDCOLOR; ledval = 1; }   /* prova senza console */
     if (pg && !strcmp(pg, "about")) page = P_ABOUT;
     if (pg && !strcmp(pg, "audio")) page = P_AUDIO;
     if (pg && !strcmp(pg, "board")) { dtbmode = 1; board_load(); page = P_DTB; }
@@ -1030,7 +1057,7 @@ int main(int argc, char **argv) {
                 else if (k == SDLK_UP) sel = (sel + 2) % 3;
                 else if (k == SDLK_DOWN) sel = (sel + 1) % 3;
                 else if (k == SDLK_RETURN) {
-                    ledcombo = sel + 1; led_save(curcand);
+                    ledcombo = sel + 1; led_save(curcand); light_save();
                     if (curcand >= 0) { page = P_LEDCOLOR; sel = 0; ledval = 1; apply_led(1); }
                     else if (ncand) { curcand = 0; led_set(0, 1); page = P_LEDFIND; }
                     else page = P_MENU;
@@ -1074,7 +1101,7 @@ int main(int argc, char **argv) {
                 if (k == SDLK_ESCAPE) goto quit;
                 if (k == SDLK_UP) sel = (sel + NROWS - 1) % NROWS;
                 if (k == SDLK_DOWN) sel = (sel + 1) % NROWS;
-                if (k == SDLK_RETURN) { if (sel == 0) { if (!ledcombo) { page = P_LEDASK; sel = 0; } else if (curcand >= 0) { page = P_LEDCOLOR; sel = 0; ledval = 1; apply_led(1); } else if (ncand) { curcand = 0; led_set(0, 1); page = P_LEDFIND; } }
+                if (k == SDLK_RETURN) { if (sel == 0) { ledmsg[0] = 0; light_load(); if (!ledcombo) { page = P_LEDASK; sel = 0; } else if (curcand >= 0) { page = P_LEDCOLOR; sel = 0; ledval = 1; apply_led(1); } else if (ncand) { curcand = 0; led_set(0, 1); page = P_LEDFIND; } }
                     if (sel == 1) { page = P_AUDIO; audiosel = 0; audio_open(); } if (sel == 2) { page = P_SCREEN; pattern = 0; screen_t0 = SDL_GetTicks(); } if (sel == 4) { dtbmode = 0; dtb_load(); page = P_DTB; } if (sel == 5) { dtbmode = 1; board_load(); page = P_DTB; } if (sel == 6) page = P_ABOUT;
                     if (sel == 3) { page = P_BUTTONS; memset(pressed, 0, sizeof pressed); last[0] = 0; hat = 0; } }
             }

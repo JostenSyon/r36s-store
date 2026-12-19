@@ -10,7 +10,7 @@
   "icon": "toolbox/icon.png",
   "version_file": "toolbox/version.txt",
   "url": "https://github.com/JostenSyon/r36s-store/releases/download/toolbox-v1.0.0/toolbox-1.0.0.zip",
-  "sha256": "45492d328c3e81d45f3b09d52e776adb50787f0cc9eeb8536217f1475e3539e9",
+  "sha256": "9c08206bd8c5932ce12780c10c8b54e39da4f22e0359b111d5fc88b850e1d51a",
   "license": "MIT",
   "source": "https://github.com/JostenSyon/r36s-store",
   "tested": [
