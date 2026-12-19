@@ -1,0 +1,10 @@
+# Tasti dello store su ZyperOS (gptokeyb di PortMaster): A conferma, B indietro, Start = Impostazioni
+a = enter
+b = esc
+up = up
+down = down
+left = left
+right = right
+l1 = pageup
+r1 = pagedown
+start = f1

@@ -1,6 +1,26 @@
 #!/bin/bash
-# System Info ++ (R36S Store): CPU (totale e per core), frequenza, temperatura, governor (CPU/GPU/DMC) e scheduler
+# System Info++ (R36S Store). dArkOS: schermo di testo; ZyperOS: finestra grafica con due pagine.
+# Dettagli dArkOS: CPU (totale e per core), frequenza, temperatura, governor (CPU/GPU/DMC) e scheduler
 # disco, RAM, swap, GPU, dischi, batteria, rete, sistema, build e kernel, aggiornati ogni secondo. Si chiude con A o B. Schermo testo 64x24 (tty1).
+# ---- ZyperOS: finestra grafica (sysinfo/sysinfo-ui) con due pagine: hardware e ZyperOS (versione, aggiornamenti, board). Tasti: gptokeyb di PortMaster ----
+if [ -d /mnt/SDCARD/ZyperOS ] && [ "${SYSINFO_ONCE:-}" != "1" ]; then
+  D="$(cd "$(dirname "$0")" && pwd)/sysinfo"
+  chmod 755 "$D/sysinfo-ui" "$D"/*.sh 2>/dev/null   # i file copiati via rete possono non avere il permesso di esecuzione
+  PM=/mnt/SDCARD/Roms/Ports/PortMaster
+  if [ ! -x "$PM/gptokeyb" ] || [ ! -r "$PM/control.txt" ] || [ ! -x "$D/sysinfo-ui" ]; then
+    printf "\033c\n  System Info++\n\n  Install PortMaster first.\n  Installa prima PortMaster.\n" > /dev/tty1; sleep 5; exit 0
+  fi
+  controlfolder="$PM"; source "$PM/control.txt"; [ -f "$PM/mod_${CFW_NAME}.txt" ] && source "$PM/mod_${CFW_NAME}.txt"
+  get_controls
+  chmod 666 /dev/uinput 2>/dev/null
+  pkill -9 -f "gptokeyb.*sysinfo-ui" 2>/dev/null
+  $GPTOKEYB "sysinfo-ui" -c "$D/keys-zyperos.gptk" > /dev/null 2>&1 &
+  bash "$D/zyper-check-update.sh" > /dev/null 2>&1 &   # ultima versione di ZyperOS da GitHub, in cache un'ora
+  sleep 0.3
+  SDL_VIDEODRIVER=kmsdrm "$D/sysinfo-ui" "$D" < /dev/null > "$D/ui.log" 2>&1
+  pkill -f "gptokeyb.*sysinfo-ui" 2>/dev/null
+  exit 0
+fi
 if [ "${SYSINFO_ONCE:-}" != "1" ] && [ "$(id -u)" -ne 0 ]; then exec sudo -- "$0" "$@"; fi
 export TERM=linux
 OUT="${SYSINFO_OUT:-/dev/tty1}"
@@ -78,7 +98,7 @@ frame() {
 
   {
     printf "${E}[H"
-    printf "%s SYSTEM INFO ++%s%*s\033[K\n" "$C_B" "$C_OFF" 38 "$(printf 'up %dd %02d:%02d' $d $h $m)"
+    printf "%s SYSTEM INFO++%s%*s\033[K\n" "$C_B" "$C_OFF" 38 "$(printf 'up %dd %02d:%02d' $d $h $m)"
     printf "%s----------------------------------------------------------------%s\033[K\n" "$C_DIM" "$C_OFF"
     printf " CPU  %s %3d%%  %4d MHz  %d C\033[K\n" "$(bar "${P[0]}" 22)" "${P[0]}" "$freq" "$temp"
     printf "  c0 %s %3d%%   c1 %s %3d%%\033[K\n" "$(bar "${P[1]:-0}" 11)" "${P[1]:-0}" "$(bar "${P[2]:-0}" 11)" "${P[2]:-0}"
