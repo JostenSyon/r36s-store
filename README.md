@@ -1,4 +1,6 @@
-# R36S Store
+# <img src="docs/img/icon-bag.png" width="40" align="center"> R36S Store
+
+**The handheld app store.**
 
 *Italiano: [README.it.md](README.it.md)*
 
@@ -10,9 +12,25 @@ their authors' own GitHub Releases, checked with a sha256.
 
 1. Download `R36S-Store.sh` from the [latest store release](https://github.com/JostenSyon/r36s-store/releases/latest/download/R36S-Store.sh).
 2. Copy it into the `tools` folder of the SD card (`roms/tools`).
-3. On the console open **Tools > R36S Store**. It unpacks itself, downloads the catalog and that's it.
+3. On the console open **Tools > R36S Store** (on **ZyperOS**: put it in `Roms/Ports` and open it from **Ports**; it needs no PortMaster). It unpacks itself, downloads the catalog and that's it.
 
 The store updates itself from **Settings** (Start button). It can also add a shortcut in **Ports**.
+
+## Screenshots
+
+<table>
+<tr>
+<td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Cardboard-bag icon"></td>
+<td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Classic icon"></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/img/cardboard-en.png" width="400" alt="Cardboard theme"><br><sub>Cardboard theme, with the cardboard-bag icon (ZyperOS)</sub></td>
+<td align="center"><img src="docs/img/neon-en.png" width="400" alt="Neon theme"><br><sub>Neon theme, with the classic icon (dArkOS)</sub></td>
+</tr>
+</table>
+
+
+Themes: Teal, Neon and Cardboard (on ZyperOS it follows the system's light/dark setting and accent). On ZyperOS you can also pick the shelf icon in **Settings** (cardboard, white bag, accent bag).
 
 ## Publish your app
 

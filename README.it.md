@@ -1,4 +1,6 @@
-# R36S Store
+# <img src="docs/img/icon-bag.png" width="40" align="center"> R36S Store
+
+**Lo store di app per console portatili.**
 
 *English: [README.md](README.md)*
 
@@ -10,9 +12,25 @@ dalle Release GitHub dei loro autori, controllate con sha256.
 
 1. Scarica `R36S-Store.sh` dall'[ultima release dello store](https://github.com/JostenSyon/r36s-store/releases/latest/download/R36S-Store.sh).
 2. Copialo nella cartella `tools` della scheda SD (`roms/tools`).
-3. Sulla console apri **Tools > R36S Store**. Si decomprime da solo, scarica il catalogo e basta.
+3. Sulla console apri **Tools > R36S Store** (su **ZyperOS**: mettilo in `Roms/Ports` e aprilo da **Ports**; non serve PortMaster). Si decomprime da solo, scarica il catalogo e basta.
 
 Lo store si aggiorna da solo dalle **Impostazioni** (tasto Start). Può anche aggiungere un collegamento in **Ports**.
+
+## Screenshot
+
+<table>
+<tr>
+<td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Icona a busta di cartone"></td>
+<td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Icona classica"></td>
+</tr>
+<tr>
+<td align="center"><img src="docs/img/cardboard-it.png" width="400" alt="Tema Cartone"><br><sub>Tema Cartone, con l'icona a busta di cartone (ZyperOS)</sub></td>
+<td align="center"><img src="docs/img/neon-it.png" width="400" alt="Tema Neon"><br><sub>Tema Neon, con l'icona classica (dArkOS)</sub></td>
+</tr>
+</table>
+
+
+Temi: Verde acqua, Neon e Cartone (su ZyperOS segue il tema chiaro/scuro e l'accent del sistema). Su ZyperOS l'icona nello scaffale si sceglie dalle **Impostazioni** (cartone, busta bianca, busta nel colore accent).
 
 ## Pubblica la tua app
 
