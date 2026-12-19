@@ -1,0 +1,19 @@
+{
+  "id": "toolbox",
+  "name": "Toolbox",
+  "version": "1.0.0",
+  "description": "Quick hardware tests (LED, audio, screen, buttons and sticks) and a safe way to change the board or screen of your R36S or clone without taking the SD card to a computer. ZyperOS only.",
+  "description_it": "Test rapidi dell'hardware (LED, audio, schermo, tasti e stick) e un modo sicuro per cambiare board o schermo della tua R36S o clone senza portare la scheda SD al computer. Solo ZyperOS.",
+  "author": "JostenSyon",
+  "type": "tools",
+  "launcher": "Toolbox.sh",
+  "icon": "toolbox/icon.png",
+  "version_file": "toolbox/version.txt",
+  "url": "https://github.com/JostenSyon/r36s-store/releases/download/toolbox-v1.0.0/toolbox-1.0.0.zip",
+  "sha256": "9c08206bd8c5932ce12780c10c8b54e39da4f22e0359b111d5fc88b850e1d51a",
+  "license": "MIT",
+  "source": "https://github.com/JostenSyon/r36s-store",
+  "tested": [
+    "zyperos"
+  ]
+}

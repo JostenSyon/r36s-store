@@ -26,6 +26,7 @@ R36S_ROOT=$T/sd python3 r36s-store.py install sysinfo && R36S_ROOT=$T/sd python3
   `dist/store.json`. Con `--with-demo` aggiunge gli esempi di `examples/` (solo prove).
 - Un pacchetto locale e' una cartella `src/<id>/` con `meta.json`, il launcher alla radice e `<id>/icon.png`.
 - `scripts/make_icons.py` rigenera l'icona di System Info.
+- **Toolbox** (`src/toolbox/`): programma SDL in `ui/toolbox_ui.c` (compilato da `scripts/build_ui_docker.sh`), launcher `Toolbox.sh`, icona generata da `ui/assets/make_toolbox_icon.py`. `make_dist.py` mette nello zip anche `zy_look.py`, `make_icon.py` e `make_toolbox_icon.py` da `ui/assets/`. Lo zip della release esce in `dist/release/toolbox-<versione>.zip` ed e' sempre identico (date e permessi fissi). Prove senza console: `TOOLBOX_PAGE=menu|buttons|screen|ledcolor|board|dtb|audio|about`, `TOOLBOX_SHOT=file.bmp`, `TOOLBOX_BOOT=<cartella con r36s-boot.txt e overlays/>`, `TOOLBOX_SYSROOT=<cartella finta di /sys>`.
 
 ## Grafica: compilare e provare
 
