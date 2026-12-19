@@ -56,8 +56,9 @@ def render(mode="grey", accent=(190, 242, 60)):
     R(14, 4, 17, 15, INK); R(15, 6, 16, 15, METAL); R(14, 4, 14, 6, METAL); R(17, 4, 17, 6, METAL)  # chiave
     P(15, 4, INK); P(16, 4, INK); P(15, 5, BG); P(16, 5, BG)
     R(15, 6, 15, 15, METALD) if False else None
-    R(23, 3, 24, 15, INK); R(23, 6, 24, 15, WOOD); P(24, 6, WOODD)                                       # martello
-    R(20, 2, 28, 7, INK); R(21, 3, 27, 6, METAL); R(21, 6, 27, 6, METALD)
+    # martello: testa 17 px (x 40..56) e manico 5 px (x 46..50), centro comune x 48
+    rect(46, 6, 50, 31, INK); rect(46, 12, 50, 31, WOOD); rect(50, 12, 50, 31, WOODD)
+    rect(40, 4, 56, 15, INK); rect(42, 6, 54, 13, METAL); rect(42, 12, 54, 13, METALD)
     # cassa
     R(2, 14, 29, 29, INK)
     R(3, 15, 28, 28, B)
