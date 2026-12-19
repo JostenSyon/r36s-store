@@ -1,5 +1,12 @@
 # Changelog
 
+## Toolbox 1.0.0 (nuova app nel catalogo)
+- Per ZyperOS (R36S, cloni e altre console): finestra nello stile di ZyperOS, con accent, chiaro/scuro, tono dello sfondo e angoli scelti nelle impostazioni del sistema.
+- **LED**: trova da solo i LED, scelta del colore (rosso, blu o verde, entrambi), rimette al sistema il controllo alla fine.
+- **Prove**: audio (toni morbidi a basso volume), schermo (tinte, sfumatura, barre, griglia, scacchiera a un pixel) e tasti (croce, A/B/X/Y, spalle, stick con i valori; B tenuto per uscire).
+- **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
+- Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
+
 ## Store 1.4.6
 - **Controllo di compatibilita' sulla console**: prima di installare un'app che non abbiamo provato su questo sistema, lo store guarda dentro il pacchetto: le librerie che servono ai programmi e se questo sistema le ha, la CPU per cui sono compilati e gli script che usano cose solo di dArkOS. Se trova problemi lo dice ("Potrebbe non funzionare su questo sistema") e si puo' installare comunque. Le app gia' provate sul tuo sistema non ricevono l'avviso.
 - Nuovo slogan: "The handheld app store" (schermata di avvio e di uscita, Informazioni, README).

@@ -14,4 +14,8 @@ docker run --rm -v "$PWD":/src "$IMG" sh -c '
 docker run --rm -v "$PWD":/src "$IMG" sh -c '
   gcc -std=gnu11 -O2 -Wall -Iui -Iui/compat -I/usr/include/SDL2 -o build/sysinfo-ui src/sysinfo/ui/sysinfo-ui.c \
     -lSDL2 -l:libSDL2_ttf-2.0.so.0 && strip build/sysinfo-ui && ls -l build/sysinfo-ui'
-file build/r36s-store-ui build/sysinfo-ui
+# Toolbox per ZyperOS (src/toolbox/ui): stesso container
+docker run --rm -v "$PWD":/src "$IMG" sh -c '
+  gcc -std=gnu11 -O2 -Wall -Iui -Iui/compat -I/usr/include/SDL2 -o build/toolbox-ui src/toolbox/ui/toolbox_ui.c \
+    -lSDL2 -l:libSDL2_ttf-2.0.so.0 -lm && strip build/toolbox-ui && ls -l build/toolbox-ui'
+file build/r36s-store-ui build/sysinfo-ui build/toolbox-ui

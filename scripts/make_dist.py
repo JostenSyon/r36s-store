@@ -37,7 +37,17 @@ def build_zip(src_dir):
             info.external_attr = 0o755 << 16
             info.compress_type = zipfile.ZIP_DEFLATED
             z.writestr(info, open("build/sysinfo-ui", "rb").read())
-        z.writestr(f"{id_}/version.txt", meta["version"] + "\n")  # versione installata, letta dallo store
+        if id_ == "toolbox" and os.path.exists("build/toolbox-ui"):  # programma compilato in Docker + script condivisi (accent, tema, icona)
+            for arc, path, mode in (("toolbox/toolbox-ui", "build/toolbox-ui", 0o755), ("toolbox/zy_look.py", "ui/assets/zy_look.py", 0o644),
+                                    ("toolbox/make_icon.py", "ui/assets/make_icon.py", 0o644), ("toolbox/make_toolbox_icon.py", "ui/assets/make_toolbox_icon.py", 0o644)):
+                info = zipfile.ZipInfo(arc, date_time=(2026, 1, 1, 0, 0, 0))
+                info.external_attr = mode << 16
+                info.compress_type = zipfile.ZIP_DEFLATED
+                z.writestr(info, open(path, "rb").read())
+        vinfo = zipfile.ZipInfo(f"{id_}/version.txt", date_time=(2026, 1, 1, 0, 0, 0))   # data e permessi fissi: lo zip e' sempre lo stesso
+        vinfo.external_attr = 0o644 << 16
+        vinfo.compress_type = zipfile.ZIP_DEFLATED
+        z.writestr(vinfo, meta["version"] + "\n")  # versione installata, letta dallo store
     return id_, meta, buf.getvalue()
 
 
