@@ -5,6 +5,8 @@ Nel manifest:  "auto_update": {"repo": "AUTORE/REPO", "asset": "Nome-port-v*.zip
 Per ogni app: legge le release del repo, prende la piu' recente (anche pre-release, mai bozze) che ha un file
 corrispondente a "asset", scarica lo zip, calcola lo sha256 e legge la versione da version_file (deve coincidere
 con il tag). Se e' piu' nuova di quella nel manifest, aggiorna versione, url e sha256. Poi si esegue validate.py.
+Se la versione e' la stessa ma l'autore ha ricaricato il file (GitHub dichiara per ogni file il suo sha256, "digest":
+senza scaricare nulla si vede che e' diverso da quello nel manifest), aggiorna solo lo sha256.
 Stampa le app aggiornate (una per riga: id versione). Con --dry non scrive nulla.
 """
 import fnmatch, glob, hashlib, io, json, os, re, subprocess, sys, urllib.request, zipfile
@@ -47,10 +49,13 @@ def main():
             continue
         tag, asset = found
         version = re.sub(r"^\D+", "", tag) or tag   # toglie il prefisso non numerico ("v1.2" -> "1.2", "beta-2026.12.16-80" -> "2026.12.16-80")
-        if ver(version) <= ver(m["version"]):
+        url = asset["browser_download_url"]
+        digest = (asset.get("digest") or "").removeprefix("sha256:").lower()
+        reuploaded = (ver(version) == ver(m["version"]) and url == m["url"] and len(digest) == 64
+                      and digest != m["sha256"].lower())   # stessa versione e stesso file, ma l'autore l'ha ricaricato
+        if ver(version) <= ver(m["version"]) and not reuploaded:
             print(f"# {m['id']}: gia' aggiornato ({m['version']})", file=sys.stderr)
             continue
-        url = asset["browser_download_url"]
         if not url.startswith(prefix):
             print(f"# {m['id']}: url fuori da {prefix}, ignorato", file=sys.stderr)
             continue
@@ -62,12 +67,17 @@ def main():
             if ver(inner) != ver(version):
                 print(f"# {m['id']}: version.txt dice {inner}, il tag {tag}: ignorato", file=sys.stderr)
                 continue
-        m["version"], m["url"], m["sha256"] = version, url, hashlib.sha256(data).hexdigest()
+        new_hash = hashlib.sha256(data).hexdigest()
+        if reuploaded and new_hash != digest:
+            print(f"# {m['id']}: il file scaricato non ha l'hash dichiarato da GitHub: ignorato", file=sys.stderr)
+            continue
+        m["version"], m["url"], m["sha256"] = version, url, new_hash
         if not DRY:
             json.dump(m, open(path, "w"), indent=2, ensure_ascii=False)
             open(path, "a").write("\n")
-        changed.append(f"{m['id']} {version}")
-        print(f"{m['id']} {version}")
+        label = f"{m['id']} {version}" + (" (file ricaricato)" if reuploaded else "")
+        changed.append(label)
+        print(label)
     return changed
 
 
