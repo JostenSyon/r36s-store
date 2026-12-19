@@ -2,7 +2,7 @@
 
 *English: [README.md](README.md)*
 
-Un piccolo store di app per la console **R36S** (dArkOS/ArkOS), per **homebrew indipendente**: app, strumenti e giochi originali non commerciali. I port di giochi esistenti non sono accettati: per quelli c'è PortMaster.
+Un piccolo store di app per la console **R36S** (dArkOS/ArkOS e ZyperOS), per **homebrew indipendente**: app, strumenti e giochi originali non commerciali. I port di giochi esistenti non sono accettati: per quelli c'è PortMaster.
 Tutto vive su GitHub: nessun server, nessun dominio. Il catalogo è un file statico su GitHub Pages e le app si scaricano
 dalle Release GitHub dei loro autori, controllate con sha256.
 

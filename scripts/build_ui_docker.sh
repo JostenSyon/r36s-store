@@ -12,6 +12,6 @@ docker run --rm -v "$PWD":/src "$IMG" sh -c '
     -lSDL2 -l:libSDL2_ttf-2.0.so.0 -l:libSDL2_image-2.0.so.0 && strip build/r36s-store-ui && ls -l build/r36s-store-ui'
 # System Info++ per ZyperOS (src/sysinfo/ui): stesso container
 docker run --rm -v "$PWD":/src "$IMG" sh -c '
-  gcc -std=gnu11 -O2 -Wall -Iui/compat -I/usr/include/SDL2 -o build/sysinfo-ui src/sysinfo/ui/sysinfo-ui.c \
+  gcc -std=gnu11 -O2 -Wall -Iui -Iui/compat -I/usr/include/SDL2 -o build/sysinfo-ui src/sysinfo/ui/sysinfo-ui.c \
     -lSDL2 -l:libSDL2_ttf-2.0.so.0 && strip build/sysinfo-ui && ls -l build/sysinfo-ui'
 file build/r36s-store-ui build/sysinfo-ui

@@ -42,12 +42,18 @@ try:
     STORE_VERSION = open(os.path.join(HERE, "store-version.txt")).read().strip() or "0"
 except OSError:
     STORE_VERSION = "0"
-TARGETS = {"tools": "/opt/system/Tools", "ports": "/roms/ports", "root": ""}
-WHERE = {"tools": "Tools", "ports": "Ports", "root": "Ports / Tools"}
+# ambiente: lo dice il launcher (R36S_ENV); senza, si guarda se c'e' la cartella ZyperOS sulla SD
+ENV = os.environ.get("R36S_ENV") or ("zyperos" if os.path.isdir(ROOT + "/mnt/SDCARD/ZyperOS") else "darkos")
+ZY = ENV == "zyperos"
+PORTS_DIR = "/mnt/SDCARD/Roms/Ports" if ZY else "/roms/ports"  # su ZyperOS gli "strumenti" vanno nei Ports (non c'e' una cartella Tools)
+TOOLS_DIR = PORTS_DIR if ZY else "/opt/system/Tools"
+TARGETS = {"tools": TOOLS_DIR, "ports": PORTS_DIR, "root": ""}
+WHERE = {"tools": "Ports" if ZY else "Tools", "ports": "Ports", "root": "Ports" if ZY else "Ports / Tools"}
 # type "root": lo zip contiene percorsi completi (es. roms/ports/App/...). Si accettano solo questi prefissi.
 ROOT_ALLOWED = ("home/ark/", "roms/ports/", "roms/tools/")
 PROTECTED = {os.path.normpath(ROOT + "/" + d) for d in ("home", "home/ark", "roms", "roms/ports", "roms/tools")}
-STOP = PROTECTED | {os.path.normpath(ROOT + p) for p in ("/opt/system/Tools", "/roms/ports", "/roms/tools", "/opt/system", "/opt")}
+STOP = PROTECTED | {os.path.normpath(ROOT + p) for p in (TOOLS_DIR, PORTS_DIR, "/roms/ports", "/roms/tools", "/opt/system", "/opt", "/mnt/SDCARD/Roms")}
+PROTECTED |= {os.path.normpath(ROOT + p) for p in (PORTS_DIR, "/mnt/SDCARD/Roms")}
 ROOT_PARENTS = {"home", "home/ark", "roms", "roms/ports", "roms/tools"}
 STATE = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store.json")
 
@@ -180,9 +186,34 @@ def install(app):
                     os.remove(f)
             except OSError:
                 pass
+    files += zy_port_json(app, base, files)
     info = register(app, base, z)
     s[app["id"]] = {"version": app["version"], "files": files, "gamelist": info}
     save_state(s)
+
+
+def zy_port_json(app, base, files):
+    """ZyperOS toglie una porta (X > Elimina gioco) leggendo il port.json di PortMaster nella sua cartella: "items" dice
+    lo script e le cartelle da cancellare. Se il pacchetto non ne ha uno lo scriviamo noi, cosi' la porta si elimina
+    anche direttamente da ZyperOS. Torna i file creati (finiscono nel registro e li toglie la disinstallazione)."""
+    launcher = app.get("launcher")
+    if not ZY or app["type"] not in ("tools", "ports") or not launcher or "/" in launcher:
+        return []
+    top = sorted({os.path.relpath(f, base).split(os.sep)[0] for f in files if os.path.relpath(f, base) != launcher})
+    top = [d for d in top if d.lower() not in ("images", "themes", "autoinstall", "portmaster", "libs") and os.path.isdir(os.path.join(base, d))]  # cartelle che sono di tutti non si cancellano
+    if not top:
+        return []  # script da solo: ZyperOS non ha una cartella dove leggere l'elenco
+    for d in top:
+        if os.path.isfile(os.path.join(base, d, "port.json")):
+            return []  # l'autore l'ha gia' messo
+    path = os.path.join(base, top[0], "port.json")
+    doc = {"version": 2, "name": os.path.splitext(launcher)[0] + ".zip", "items": [launcher] + [d + "/" for d in top],
+           "items_opt": [], "attr": {"title": app["name"], "porter": ["R36S Store"], "desc": desc(app), "inst": "",
+                                     "genres": ["homebrew"], "image": {}, "rtr": False, "exp": False, "runtime": None,
+                                     "reqs": []}}
+    with open(path, "w") as f:
+        json.dump(doc, f, indent=2)
+    return [path]
 
 
 def remove(app_id):
@@ -304,7 +335,7 @@ def unregister(info):
 def where(app):
     """Testo che spiega dove trovare l'app installata."""
     dove = TARGETS[app["type"]] or "/roms/ports, /roms/tools, /home/ark"
-    return tr(f"Dove: {dove}\nAprila da: menu {WHERE[app['type']]} di EmulationStation", f"Location: {dove}\nOpen it from the {WHERE[app['type']]} menu in EmulationStation")
+    return tr(f"Dove: {dove}\nAprila da: menu {WHERE[app['type']]}" + ("" if ZY else " di EmulationStation"), f"Location: {dove}\nOpen it from the {WHERE[app['type']]} menu" + ("" if ZY else " in EmulationStation"))
 
 
 def dialog(*args):
@@ -324,7 +355,13 @@ def installed_version(app, st):
                 return v
         except OSError:
             pass
-    return st[app["id"]]["version"] if app["id"] in st else None
+    if app["id"] not in st:
+        return None
+    if ZY and app.get("launcher") and "/" not in app["launcher"] and app["type"] in ("tools", "ports"):
+        # su ZyperOS l'app si puo' eliminare anche da fuori (X > Elimina gioco): se lo script non c'e' piu' non e' installata
+        if not os.path.lexists(os.path.join((ROOT + TARGETS[app["type"]]) or ROOT or "/", app["launcher"])):
+            return None
+    return st[app["id"]]["version"]
 
 
 def vkey(v):
@@ -390,7 +427,7 @@ def icon_path(app):
     try:
         full = resolve(u)
         if full.startswith(("http://", "https://")):
-            dest = os.path.join(cache_dir(), f"{app['id']}-{app['version']}.png")  # per versione: icona nuova = nuovo file
+            dest = os.path.join(cache_dir(), f"{app['id']}-{app['version']}-{app.get('icon_sha', '')}.png")  # versione + impronta: icona nuova = nuovo file, anche con la stessa versione
             if not os.path.exists(dest):
                 open(dest, "wb").write(get(full, timeout=8))
             return dest
@@ -417,6 +454,8 @@ PORTS_FLAG = os.path.join(ROOT or os.path.expanduser("~"), ".r36s-store-ports") 
 
 
 def ports_state():
+    if ZY:  # su ZyperOS lo store e' gia' in Ports: niente domanda
+        return "yes"
     try:
         return open(PORTS_FLAG).read().strip() or "ask"
     except OSError:
@@ -426,6 +465,8 @@ def ports_state():
 def ports_entry(on):
     """Aggiunge o toglie la voce "R36S Store" in Ports: un piccolo launcher che avvia lo store vero (quello in Tools),
     l'icona in images/ e la voce in gamelist.xml. Lo store resta uno solo, quindi si aggiorna in un posto solo."""
+    if ZY:  # su ZyperOS lo store sta gia' in Ports
+        return
     base = ROOT + "/roms/ports"
     stub = os.path.join(base, "R36S Store.sh")
     img = os.path.join(base, "images", "R36S Store-image.png")
@@ -513,14 +554,16 @@ def launch_path(a):
 def list_tsv():
     """Come list-json ma una riga per app, campi separati da TAB (per la UI in C, senza parser JSON)."""
     cat, st = catalog(), load_state()
-    clean = lambda x: " ".join(str(x or "").split())
+    clean = lambda x: " ".join(str(x if x is not None else "").split())
     for a in cat.values():
         v = installed_version(a, st)
         status = "new" if v is None else ("update" if vkey(v) < vkey(a["version"]) else "installed")
         print("\t".join(clean(x) for x in (a["id"], a["name"], a["version"], v or "", status, a["author"],
                                            a["type"], "1" if a["id"] in st else "0", icon_path(a) or "",
                                            desc(a), a.get("license", ""), where(a),
-                                           launch_path(a) if a["id"] in st else "", a.get("downloads", ""))))
+                                           launch_path(a) if a["id"] in st else "",
+                                           "" if a.get("downloads") is None else str(a["downloads"]),
+                                           ",".join(a.get("tested", [])), ",".join(a.get("broken", [])))))  # 0 e' un valore vero: non va svuotato
 
 
 if __name__ == "__main__":
