@@ -1,5 +1,13 @@
 # Changelog
 
+## Store 1.4.6
+- **Controllo di compatibilita' sulla console**: prima di installare un'app che non abbiamo provato su questo sistema, lo store guarda dentro il pacchetto: le librerie che servono ai programmi e se questo sistema le ha, la CPU per cui sono compilati e gli script che usano cose solo di dArkOS. Se trova problemi lo dice ("Potrebbe non funzionare su questo sistema") e si puo' installare comunque. Le app gia' provate sul tuo sistema non ricevono l'avviso.
+- Nuovo slogan: "The handheld app store" (schermata di avvio e di uscita, Informazioni, README).
+- ZyperOS: la schermata di avvio e di uscita mostra l'icona scelta nelle impostazioni (la busta, nel colore giusto) sul colore del tema, piu' centrata; l'icona classica R36S resta solo su dArkOS.
+- Piu' veloce: i testi si disegnano da una cache (scorrimento della lista fluido), il cambio lingua e' immediato (le descrizioni nelle due lingue arrivano insieme), il cambio icona e' piu' rapido e "Informazioni" si apre subito.
+- Il catalogo scaricato da meno di 5 minuti non viene riscaricato a ogni comando.
+- OpenHomeNX 0.3.9.2 e' ora provata anche su ZyperOS.
+
 ## Store 1.4.5
 - **ZyperOS**: lo store ora parte anche su ZyperOS (R36S). Il launcher riconosce l'ambiente, legge i tasti direttamente dal pad (A conferma, B indietro, Start impostazioni, L1/R1 pagina) con la mappatura di ZyperOS stesso, usa il font di sistema e installa le app in Roms/Ports. **Non serve PortMaster.** Su ZyperOS i testi parlano di Ports (non di EmulationStation/Tools). Su dArkOS non cambia nulla.
 - ZyperOS: nelle impostazioni c'e' "Icona dello store" (cartone, busta bianca, busta nel colore accent) con anteprima; l'icona nello scaffale Ports prende l'accent scelto in ZyperOS.
