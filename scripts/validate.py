@@ -10,6 +10,7 @@ TYPES = {"tools", "ports", "root"}
 ROOT_ALLOWED = ("home/ark/", "roms/ports/", "roms/tools/")
 ROOT_PARENTS = {"home", "home/ark", "roms", "roms/ports", "roms/tools"}
 MAX_ZIP = 50 * 1024 * 1024
+SYSTEMS = {"darkos", "zyperos"}
 REQUIRED = ["id", "name", "version", "description", "author", "type", "url", "sha256", "license", "source"]
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 SUSPICIOUS = [
@@ -47,6 +48,10 @@ def check(path):
     for k, v in m.items():  # descrizioni tradotte (facoltative): description_it, ...
         if k.startswith("description_") and (not isinstance(v, str) or not v.strip() or len(v) > 300):
             errs.append(f"{k}: must be non-empty text, max 300 characters")
+    for k in ("tested", "broken"):  # sistemi su cui l'abbiamo provata / sappiamo che non va (li scrive chi cura il catalogo)
+        v = m.get(k, [])
+        if not isinstance(v, list) or any(x not in SYSTEMS for x in v):
+            errs.append(f"{k}: a list with only {sorted(SYSTEMS)}")
     if isinstance(m.get("description"), str) and len(m["description"]) > 300:
         errs.append("description: max 300 characters")
     if errs:
