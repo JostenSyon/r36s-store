@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Genera site/index.json (e una pagina minima) da apps/*/manifest.json."""
-import fnmatch, glob, json, os, html, re, subprocess, urllib.request
+import datetime, zoneinfo, fnmatch, glob, json, os, html, re, subprocess, time, urllib.error, urllib.request
 
 import shutil
 
@@ -77,4 +77,40 @@ open("site/index.html", "w").write(
 # store.json (versione, URL e hash dell'ultimo store): lo legge "Aggiorna lo store". Si aggiorna a ogni release dello store.
 if os.path.exists("store.json"):
     shutil.copy("store.json", "site/store.json")
+
+# ---- storico dei download: site/stats.json (una riga al giorno, nessun commit nel repo) ----
+# Il file sta solo sul sito: si legge quello gia' pubblicato, si aggiunge la riga di oggi e si ripubblica.
+# Non tocca index.json (quello che legge lo store). Se il vecchio non si riesce a leggere (e non e' un 404), il build
+# si ferma: meglio non pubblicare che perdere lo storico.
+def previous_stats():
+    repo = os.environ.get("GITHUB_REPOSITORY", "JostenSyon/r36s-store")
+    url = os.environ.get("R36S_PREV_STATS") or "https://%s.github.io/%s/stats.json" % tuple(repo.split("/"))
+    err = None
+    for i in range(3):
+        try:
+            raw = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "r36s-store-build"}), timeout=20).read()
+            d = json.loads(raw)
+            return d if isinstance(d, dict) and isinstance(d.get("days"), list) else {"version": 1, "days": []}
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return {"version": 1, "days": []}   # prima volta: ancora nessuno storico
+            err = e
+        except Exception as e:
+            err = e
+        time.sleep(3 * (i + 1))
+    raise SystemExit(f"stats.json precedente non letto ({err}): non pubblico per non perdere lo storico")
+
+
+def write_stats(apps):
+    stats = previous_stats()
+    today = datetime.datetime.now(zoneinfo.ZoneInfo("Europe/Rome")).strftime("%Y-%m-%d")   # il giorno e' quello italiano: la riga del 20 = totali a fine del 20
+    row = {"date": today, "downloads": {a["id"]: a["downloads"] for a in apps if a.get("downloads") is not None}}
+    days = [d for d in stats["days"] if d.get("date") != today]   # piu' build nello stesso giorno: vale l'ultima
+    days.append(row)
+    days.sort(key=lambda d: d["date"])
+    json.dump({"version": 1, "days": days}, open("site/stats.json", "w"), separators=(",", ":"))
+    print(f"stats.json: {len(days)} giorni")
+
+
+write_stats(apps)
 print(f"{len(apps)} app nell'indice")

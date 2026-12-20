@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
   schedule:
-    - cron: "37 4 * * *"   # ogni giorno: aggiorna i contatori dei download
+    - cron: "37 21 * * *"   # ogni sera (22:37 o 23:37 in Italia): contatori dei download e riga del giorno in stats.json
 permissions:
   contents: read
   pages: write
@@ -20,6 +20,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: cp client/r36s-store.py site/
+      - uses: actions/upload-artifact@v4   # copia di sicurezza dello storico dei download (90 giorni)
+        with: { name: stats, path: site/stats.json, retention-days: 90 }
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - uses: actions/deploy-pages@v4
