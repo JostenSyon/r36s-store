@@ -1,5 +1,9 @@
 # Changelog
 
+## Toolbox 1.3.0
+- **Device report** (About, X tenuto 3,5 secondi): scrive un file di testo in `toolbox/report/` con modello, kernel, schermo, impostazioni di avvio, chip Wi-Fi e Bluetooth, servizi e come e' stata installata la Toolbox (store o a mano). Serve per aiutare chi ha una console che non conosciamo. Non viene inviato niente da solo, e nel file non ci sono password, nomi Wi-Fi, indirizzi MAC o IP, numeri di serie o nomi di dispositivi accoppiati.
+- Download: https://github.com/JostenSyon/toolbox/releases/tag/v1.3.0
+
 ## Toolbox 1.2.0 e Pulso 36 1.0.0.2
 - **Toolbox, pagina Battery**: carica, stato, tensione, corrente e potenza, grafico della tensione dell'ultima ora e un registro della batteria (una riga al minuto sulla SD, anche a Toolbox chiusa). Chi lo spegne lo spegne; il CSV non si cancella mai.
 - **Toolbox, pagina Services**: cosa gira ora, con un pallino verde o rosso (Bluetooth audio, Battery log e i servizi nativi di ZyperOS). A tenuto per riavviare i nostri.
