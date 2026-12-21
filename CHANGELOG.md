@@ -1,5 +1,10 @@
 # Changelog
 
+## Toolbox 1.1.0 (la release ora e' nel repo della Toolbox)
+- **Audio Bluetooth**: dalla pagina Bluetooth si installa e si disinstalla il driver passo per passo, con barra di avanzamento. Cuffie, scelta del codec e musica di prova. I tasti volume muovono anche il volume delle cuffie dentro le porte. Serve un riavvio per finire (tenendo premuto A).
+- **Menu a schede** (L1/R1): Toolbox, Test e Hardware.
+- Il pacchetto e il codice stanno in https://github.com/JostenSyon/toolbox (release `v1.1.0`); lo store scarica da li.
+
 ## Toolbox 1.0.0 (nuova app nel catalogo)
 - Per ZyperOS (R36S, cloni e altre console): finestra nello stile di ZyperOS, con accent, chiaro/scuro, tono dello sfondo e angoli scelti nelle impostazioni del sistema.
 - **LED**: trova da solo i LED, prova i colori (rosso, blu o verde, entrambi) e rimette al sistema il controllo alla fine. Il colore della tua luce (verde o blu) si salva in `r36s-boot.txt` (`zy_light=`), cosi' MENU > LED Lights > Color lo mostra giusto, senza togliere la SD.
