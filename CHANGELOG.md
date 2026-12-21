@@ -1,5 +1,12 @@
 # Changelog
 
+## Toolbox 1.2.0 e Pulso 36 1.0.0.2
+- **Toolbox, pagina Battery**: carica, stato, tensione, corrente e potenza, grafico della tensione dell'ultima ora e un registro della batteria (una riga al minuto sulla SD, anche a Toolbox chiusa). Chi lo spegne lo spegne; il CSV non si cancella mai.
+- **Toolbox, pagina Services**: cosa gira ora, con un pallino verde o rosso (Bluetooth audio, Battery log e i servizi nativi di ZyperOS). A tenuto per riavviare i nostri.
+- **Toolbox, pagina Autostart**: cosa parte con la console, con Repair e Restore last valid e una copia di sicurezza di `launch.sh` prima di ogni modifica.
+- **Pulso 36**: il registro della batteria ora si installa su ZyperOS, parte con la console anche a Pulso chiuso, legge tensione e corrente reali e mostra Charging. E' lo stesso servizio della Toolbox (una sola copia sulla console).
+- Download: https://github.com/JostenSyon/toolbox/releases/tag/v1.2.0 e https://github.com/JostenSyon/pulso36/releases/tag/v1.0.0.2.
+
 ## Toolbox 1.1.0 (la release ora e' nel repo della Toolbox)
 - **Audio Bluetooth**: dalla pagina Bluetooth si installa e si disinstalla il driver passo per passo, con barra di avanzamento. Cuffie, scelta del codec e musica di prova. I tasti volume muovono anche il volume delle cuffie dentro le porte. Serve un riavvio per finire (tenendo premuto A).
 - **Menu a schede** (L1/R1): Toolbox, Test e Hardware.
