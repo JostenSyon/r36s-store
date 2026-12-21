@@ -1,15 +1,15 @@
 {
   "id": "pulso",
   "name": "Pulso 36",
-  "version": "1.0.0.1",
+  "version": "1.0.0.2",
   "description": "Live system monitor: battery (voltage, current, time left), CPU, memory, storage, Wi-Fi and processes. Needs the LOVE 11.5 runtime from PortMaster. Fork by JostenSyon with Italian translation.",
   "description_it": "Monitor di sistema in tempo reale: batteria (tensione, corrente, tempo rimasto), CPU, memoria, spazio, Wi-Fi e processi. Richiede il runtime LOVE 11.5 di PortMaster. Fork di JostenSyon con traduzione italiana.",
   "author": "D4rk3r-03 (fork)",
   "type": "ports",
   "launcher": "Pulso 36.sh",
   "icon": "pulso36/cover.png",
-  "url": "https://github.com/JostenSyon/pulso36/releases/download/v1.0.0.1/pulso36.zip",
-  "sha256": "0dd2838d0a0e7f61ea00775c5bcf15cfd06485c9323ee3fd133b1d09a2b393ea",
+  "url": "https://github.com/JostenSyon/pulso36/releases/download/v1.0.0.2/pulso36.zip",
+  "sha256": "eef8e8a1b957398863dbecdb431010dcf6cb37839f61808bfcd2f9065e289dfd",
   "license": "MIT",
   "source": "https://github.com/D4rk3r-03/pulso36",
   "auto_update": {
