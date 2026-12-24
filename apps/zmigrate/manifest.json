@@ -1,0 +1,23 @@
+{
+  "id": "zmigrate",
+  "name": "ZMigrate",
+  "version": "1.0.0",
+  "description": "Moves your whole ZyperOS micro SD (system, ROMs, saves, settings) to a bigger card in slot 2: it copies the system, formats the new card and copies your files, then checks them. Your old card is never written. Needs a bigger card in slot 2. Tested only on ZyperOS.",
+  "description_it": "Sposta tutta la tua micro SD di ZyperOS (sistema, ROM, salvataggi, impostazioni) su una scheda più grande nello slot 2: copia il sistema, formatta la nuova scheda, copia i file e li verifica. La vecchia scheda non viene mai scritta. Serve una scheda più grande nello slot 2. Testato solo su ZyperOS.",
+  "author": "JostenSyon",
+  "type": "tools",
+  "launcher": "ZMigrate.sh",
+  "icon": "zmigrate/icon.png",
+  "version_file": "zmigrate/version.txt",
+  "url": "https://github.com/JostenSyon/ZMigrate/releases/download/v1.0.0/zmigrate-1.0.0.zip",
+  "sha256": "a736faf30482255e362e6a1e6ffec347fd0335ff97ad9b961f812c66c839a2d1",
+  "license": "MIT",
+  "source": "https://github.com/JostenSyon/ZMigrate",
+  "auto_update": {
+    "repo": "JostenSyon/ZMigrate",
+    "asset": "zmigrate-*.zip"
+  },
+  "tested": [
+    "zyperos"
+  ]
+}
