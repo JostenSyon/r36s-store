@@ -5,7 +5,7 @@ Uso: python3 r36s-store.py            (menu con dialog)
      python3 r36s-store.py list|install ID|remove ID   (da riga di comando)
 Variabili: R36S_INDEX (URL indice), R36S_ROOT (prefisso percorsi, per i test).
 """
-import hashlib, io, json, os, subprocess, sys, time, urllib.parse, urllib.request, zipfile
+import hashlib, shutil, io, json, os, subprocess, sys, time, urllib.parse, urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 LOCAL = os.path.join(HERE, "catalog.json")
@@ -288,7 +288,8 @@ def install(app, force=False):
         if app["type"] == "root" and name.rstrip("/") not in ROOT_PARENTS and not name.startswith(ROOT_ALLOWED):
             raise RuntimeError(tr(f"percorso non consentito: {name}", f"path not allowed: {name}"))
         files.append(dest)
-    if not force and ENV not in (app.get("tested") or []):   # se l'abbiamo provata su questo sistema non c'e' niente da avvisare
+    if not force and ENV not in (app.get("tested") or []) and not (ZY and zy_wrapper(app)):   # col nostro launcher per ZyperOS non c'e' niente da avvisare
+      # se l'abbiamo provata su questo sistema non c'e' niente da avvisare
         issues = compat_issues(z)
         if issues:
             try:
@@ -302,6 +303,8 @@ def install(app, force=False):
         mode = (i.external_attr >> 16) & 0o777
         if f.endswith(".sh") or (mode & 0o111 and not i.is_dir()):
             os.chmod(f, 0o755)
+    if ZY and zy_wrapper(app):
+        files += wrap_launcher(app, base)
     progress(97, tr("Aggiorno la lista", "Updating the list"))
     s = load_state()
     old = s.get(app["id"])
@@ -326,6 +329,37 @@ def install(app, force=False):
         os.remove(cached)
     except OSError:
         pass
+
+
+# launcher per ZyperOS che lo store porta con se (wrapper-<nome>.sh accanto al client). Vale anche se il catalogo online
+# non ha ancora le chiavi zyperos_wrapper nel manifest: cosi' l'app e' sempre pronta per ZyperOS, qualunque catalogo si legga.
+ZY_WRAPPERS = {"davmp3": ("davmp3", "davmp3/DavMP3.orig.sh")}
+
+
+def zy_wrapper(app):
+    """(nome del wrapper, dove va lo script originale) per questa app su ZyperOS, o None."""
+    if app.get("zyperos_wrapper"):
+        return app["zyperos_wrapper"], app.get("zyperos_wrapper_orig") or app["launcher"] + ".orig"
+    return ZY_WRAPPERS.get(app["id"])
+
+
+def wrap_launcher(app, base):
+    """App fatte per dArkOS che su ZyperOS hanno bisogno di un launcher diverso (manifest: zyperos_wrapper, zyperos_wrapper_orig).
+    Lo script originale non si modifica: va in zyperos_wrapper_orig (percorso relativo alla cartella dei Ports) e al suo posto
+    si mette il nostro, che a ogni avvio lo legge e lo adatta. Si rifa a ogni installazione e aggiornamento.
+    Torna i file creati (finiscono nel registro e li toglie la disinstallazione)."""
+    name, orig_rel = zy_wrapper(app)
+    src = os.path.join(HERE, f"wrapper-{name}.sh")
+    launcher = os.path.join(base, app["launcher"])
+    orig = os.path.join(base, orig_rel)
+    if not os.path.isfile(src) or not os.path.isfile(launcher):
+        raise RuntimeError(tr("launcher per ZyperOS non disponibile: installazione annullata", "ZyperOS launcher not available: installation cancelled"))
+    os.makedirs(os.path.dirname(orig), exist_ok=True)
+    os.replace(launcher, orig)
+    shutil.copyfile(src, launcher)
+    os.chmod(launcher, 0o755)
+    os.chmod(orig, 0o755)
+    return [orig]
 
 
 def zy_port_json(app, base, files):
