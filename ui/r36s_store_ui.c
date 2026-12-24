@@ -196,7 +196,7 @@ static const char *STR[T_COUNT][2] = {
     [T_STYLE_ROUND] = {"Classic rounded", "Classico arrotondato"},
     [T_UPDALL] = {"Update all", "Aggiorna tutto"},
     [T_Q_UPDALL] = {"%d apps will be updated", "Si aggiornano %d app"},
-    [T_UPDALL_DESC] = {"Updates every app that has a new version: %s.", "Aggiorna ogni app che ha una nuova versione: %s."},
+    [T_UPDALL_DESC] = {"Updates: %s", "Aggiorna: %s"},
     [T_UPDATING_N] = {"Updating %d of %d", "Aggiorno %d di %d"},
     [T_UPDALL_OK] = {"%d apps updated", "%d app aggiornate"},
     [T_UPDALL_FAIL] = {"%d did not update", "%d non aggiornate"},
@@ -606,6 +606,7 @@ static void load_apps_raw(void) {
 static void fake_states(void) {
     if (getenv("R36S_UI_FAKE")) {   /* prova: qualche app installata e una aggiornabile, per vedere gli stati */
         for (int i = 0; i < napp; i++) {
+            if (!strcmp(getenv("R36S_UI_FAKE"), "all")) { snprintf(apps[i].installed, sizeof apps[i].installed, "0.9"); snprintf(apps[i].status, sizeof apps[i].status, "update"); apps[i].removable = 1; continue; }   /* prova: tutte aggiornabili */
             if (i % 3 == 1) { snprintf(apps[i].installed, sizeof apps[i].installed, "%s", apps[i].version); snprintf(apps[i].status, sizeof apps[i].status, "ok"); apps[i].removable = 1; snprintf(apps[i].launch, sizeof apps[i].launch, "x"); }
             if (i % 3 == 2) { snprintf(apps[i].installed, sizeof apps[i].installed, "0.9"); snprintf(apps[i].status, sizeof apps[i].status, "update"); apps[i].removable = 1; }
             if (i == 0) snprintf(apps[i].tested, sizeof apps[i].tested, "zyperos,darkos");
@@ -1617,6 +1618,18 @@ static void do_action(State *st, int remove_it) {
 }
 
 /* aggiorna una dopo l'altra tutte le app con una nuova versione */
+/* nomi separati da virgole che stanno in "budget" caratteri; i restanti diventano ", +N" (con tante app il testo usciva dal riquadro) */
+static void name_list(char *out, size_t outn, char (*nm)[64], int n, int budget) {
+    size_t len = 0;
+    out[0] = 0;
+    for (int k = 0; k < n; k++) {
+        size_t add = strlen(nm[k]) + (k ? 2 : 0);
+        if (k && len + add > (size_t)budget) { snprintf(out + len, outn - len, ", +%d", n - k); return; }
+        if (len + add + 1 >= outn) break;
+        len += (size_t)snprintf(out + len, outn - len, "%s%s", k ? ", " : "", nm[k]);
+    }
+}
+
 static void update_all(State *st) {
     int ids[MAX_APPS], n = 0;
     char idv[MAX_APPS][48], names[MAX_APPS][64];
@@ -1627,7 +1640,7 @@ static void update_all(State *st) {
     snprintf(q, sizeof q, L(T_Q_UPDALL), n);
     zm_title = L(T_UPDALL); zm_word = L(T_UPDATE); zm_name = NULL; zm_lose = 0;
     char lst[300] = "", dd[360];
-    for (int k = 0; k < n; k++) if (strlen(lst) + strlen(names[k]) + 3 < sizeof lst) snprintf(lst + strlen(lst), sizeof lst - strlen(lst), "%s%s", k ? ", " : "", names[k]);
+    name_list(lst, sizeof lst, names, n, 52);
     snprintf(dd, sizeof dd, STR[T_UPDALL_DESC][lang], lst);
     int sel0 = st->sel;
     int ok = confirm(st, q, dd);
@@ -1635,7 +1648,7 @@ static void update_all(State *st) {
     if (!ok) return;
     g_st = st;
     int done = 0, failed = 0;
-    char out[512], bad[200] = "";
+    char out[512], bad[200] = "", badn[MAX_APPS][64]; int nbad = 0;
     for (int k = 0; k < n; k++) {
         st->sel = ids[k];   /* l'icona e il nome nella pagina di avanzamento sono quelli dell'app in corso */
         char title[96], args[128];
@@ -1644,10 +1657,11 @@ static void update_all(State *st) {
         draw_progress(title, 0, names[k]);
         int rc = run_client_c(args, out, sizeof out, title, 0);
         if (rc == 0) { done++; changed = 1; draw_progress(title, 100, names[k]); if (!once) SDL_Delay(200); }
-        else { failed++; if (strlen(bad) + strlen(names[k]) + 3 < sizeof bad) snprintf(bad + strlen(bad), sizeof bad - strlen(bad), "%s%s", bad[0] ? ", " : "", names[k]); }
+        else { failed++; snprintf(badn[nbad++], 64, "%s", names[k]); }
     }
     load_apps();
     st->sel = sel0 < napp ? sel0 : 0; st->top = 0; st->focus = 0; clamp(st);
+    name_list(bad, sizeof bad, badn, nbad, 40);
     char m1[96], m2[240] = "";
     snprintf(m1, sizeof m1, L(T_UPDALL_OK), done);
     if (failed) snprintf(m2, sizeof m2, "%s: %s", (snprintf(q, sizeof q, L(T_UPDALL_FAIL), failed), q), bad);
@@ -1971,6 +1985,7 @@ int main(int argc, char **argv) {
         if (getenv("R36S_UI_SPLASH")) splash(getenv("R36S_UI_SPLASH")[0] == '2' ? L(T_BYE) : L(T_LOADING));
         else if (open_ && !strcmp(open_, "settings")) settings(&st);
         else if (open_ && !strcmp(open_, "about")) about(&st);
+        else if (open_ && !strcmp(open_, "updall")) { update_all(&st); }
         else if (open_ && !strcmp(open_, "confirm")) { zm_title = L(T_INSTALL); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_sel = getenv("R36S_UI_SEL") ? atoi(getenv("R36S_UI_SEL")) : 1; zm_kind = 1; draw_screen(&st); draw_modal("Install OpenHomeNX?", L(T_IN_PORTS)); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "confirm-remove")) { zm_title = L(T_REMOVE); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_lose = 1; zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Remove OpenHomeNX?", L(T_FILES_DEL)); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "progress")) { g_st = &st; g_cancel_hint = getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) < CANCEL_UNTIL : 1; draw_progress(getenv("R36S_UI_TITLE") ? getenv("R36S_UI_TITLE") : L(T_INSTALLING), getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) : 45, getenv("R36S_UI_TEXT") ? getenv("R36S_UI_TEXT") : "Toolbox"); }
