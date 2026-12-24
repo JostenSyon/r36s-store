@@ -107,7 +107,7 @@ static void apply_theme(int t) {
 
 /* ---------- lingua e impostazioni ---------- */
 
-enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
+enum { T_TAGLINE, T_LOADING, T_CHK_UPD, T_SYNCING, T_SYNC, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
        T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
@@ -121,6 +121,9 @@ enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_A
 static const char *STR[T_COUNT][2] = {
     [T_TAGLINE] = {"The handheld app store", "Lo store di app per console portatili"},
     [T_LOADING] = {"Loading the catalog...", "Carico il catalogo..."},
+    [T_SYNCING] = {"Syncing the catalog...", "Sincronizzo il catalogo..."},
+    [T_SYNC] = {"syncing...", "sync..."},
+    [T_CHK_UPD] = {"Checking app updates...", "Controllo gli aggiornamenti..."},
     [T_INSTALL] = {"Install", "Installa"},
     [T_UPDATE] = {"Update", "Aggiorna"},
     [T_REINSTALL] = {"Reinstall", "Reinstalla"},
@@ -398,6 +401,7 @@ static int draw_text(TTF_Font *f, const char *s, int x, int y, SDL_Color c, int 
 
 
 static int splash_ok = 0; /* 1 se il logo e' stato caricato (per il log) */
+static const char *g_startmsg = NULL;   /* messaggio della schermata di avvio (stesso per tutta la durata) */
 static int splash_bar = 0;   /* 1: sotto il messaggio una barra che scorre (il catalogo si sta caricando) */
 
 /* schermata di avvio e di uscita. dArkOS: sempre su nero, con il logo R36S (l'icona classica e' solo di dArkOS).
@@ -413,16 +417,20 @@ static void splash(const char *msg) {
     char *sl = strrchr(path, '/');
     snprintf(sl ? sl + 1 : path, 32, "splash-logo.png");
     clear_all(bg);
-    SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
-    splash_ok = s != NULL;
-    if (s) {
-        SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
-        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    /* il logo si decodifica una volta sola: la schermata di avvio si ridisegna ogni 60 ms e su una console lenta decodificare il PNG ogni volta pesava */
+    static SDL_Texture *logo = NULL;
+    static int logo_bag = -1;
+    if (logo_bag != bag) {
+        if (logo) { SDL_DestroyTexture(logo); logo = NULL; }
+        SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
+        if (s) { logo = SDL_CreateTextureFromSurface(ren, s); SDL_FreeSurface(s); if (logo) SDL_SetTextureBlendMode(logo, SDL_BLENDMODE_BLEND); }
+        logo_bag = bag;
+    }
+    splash_ok = logo != NULL;
+    if (logo) {
         int side = bag ? 256 : 300;
         SDL_Rect d = {(W - side) / 2, bag ? 70 : 16, side, side};
-        SDL_RenderCopy(ren, t, NULL, &d);
-        SDL_DestroyTexture(t);
-        SDL_FreeSurface(s);
+        SDL_RenderCopy(ren, logo, NULL, &d);
     } else {
         int tw = text_w(f_big, STORE_NAME);
         draw_text(f_big, STORE_NAME, (W - tw) / 2, 150, c_name, 0);
@@ -496,6 +504,7 @@ typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
 static State *g_st;
+static FILE *icn_p;   /* aggiornamento del catalogo e delle icone in sottofondo (definito piu' avanti) */
 static int g_cancel_hint = 0; /* durante il download si puo' annullare con B (il client non ha ancora scritto nulla) */
 #define RUN_CANCELLED (-2)
 #define CANCEL_UNTIL 86       /* dall'86% il client controlla e copia i file: non si interrompe piu' */
@@ -527,6 +536,7 @@ static int run_client_c(const char *args, char *out, size_t outn, const char *ti
     while (!eof && !cancelled) {
         struct pollfd pf = {fd[0], POLLIN, 0};
         int r = poll(&pf, 1, 80);
+        if (r == 0 && splash_bar) { SDL_PumpEvents(); splash(g_startmsg ? g_startmsg : L(T_LOADING)); }   /* controlli all'avvio: la barra continua a muoversi mentre il client lavora */
         if (r > 0) {
             ssize_t k = read(fd[0], buf, sizeof buf);
             if (k <= 0) { eof = 1; }
@@ -574,7 +584,7 @@ static void load_apps_raw(void) {
         if (apps[i].tex) SDL_DestroyTexture(apps[i].tex);
     napp = 0;
     char cmd[PATH_MAX + 64];
-    snprintf(cmd, sizeof cmd, "R36S_LANG=%s python3 '%s' list-tsv 2>/dev/null", lang ? "it" : "en", client);
+    snprintf(cmd, sizeof cmd, "R36S_QUICK=1 R36S_LANG=%s python3 '%s' list-tsv 2>/dev/null", lang ? "it" : "en", client);
     FILE *p = popen(cmd, "r");
     if (!p) return;
     char line[2048];
@@ -582,7 +592,7 @@ static void load_apps_raw(void) {
         if (splash_bar) {   /* all'avvio il catalogo puo' venire dalla rete (anche 10 s): intanto la schermata di avvio resta viva */
             struct pollfd pf = {fileno(p), POLLIN, 0};
             int r;
-            while ((r = poll(&pf, 1, 60)) == 0) { SDL_PumpEvents(); splash(L(T_LOADING)); }
+            while ((r = poll(&pf, 1, 60)) == 0) { SDL_PumpEvents(); splash(g_startmsg ? g_startmsg : L(T_LOADING)); }
         }
         if (!fgets(line, sizeof line, p)) break;
         line[strcspn(line, "\r\n")] = 0;
@@ -1041,8 +1051,9 @@ static void zarrow(int cy, int up) {   /* triangolino "c'e' altro" */
 }
 
 static void zy_list_page(State *st) {
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     zrow_h = 40; zp_top = 14;   /* 6 app da 40 px + riquadro fisso con la descrizione: tutto in 480 px senza scorrere */
     zpanel(STORE_NAME, cnt);
     zrow_h = 40;
@@ -1219,8 +1230,9 @@ static void zy_progress(const char *title, int pct, const char *text, int cancel
 
 static void rz_screen(State *st) {
     r_background();
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     r_text(f_med, STORE_NAME, 20, 24, C_TEXT, 0);
     int cw = text_w(f_small, cnt) + 24;
     r_rrect(W - 14 - cw, 12, cw, 24, 12, C_BADGE);
@@ -1346,8 +1358,9 @@ static void draw_screen(State *st) {
     draw_text(f_small, STORE_NAME, 16, 12, hd, 0);
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     draw_text(f_small, cnt, W - 16, 12, hd, 1);
 
     /* lista */
@@ -1936,6 +1949,37 @@ static void on_crash(int sig) {
     _exit(128 + sig);
 }
 
+/* controllo versione dello store in sottofondo */
+static int icn_reload = 0, refresh_done = 0;
+static FILE *chk_p = NULL;   /* icn_p: scaricamento icone in sottofondo */
+static char chk_new[64] = "";
+static void icn_poll(void) {
+    if (!icn_p) return;
+    struct pollfd pf = {fileno(icn_p), POLLIN | POLLHUP, 0};
+    if (poll(&pf, 1, 0) <= 0) return;
+    char line[64];
+    if (fgets(line, sizeof line, icn_p)) {   /* una riga alla volta, senza bloccare: CHANGED = catalogo nuovo dalla rete */
+        if (!strncmp(line, "CHANGED", 7)) icn_reload = 1;
+        if (!strncmp(line, "CHANGED", 7) || !strncmp(line, "SAME", 4) || !strncmp(line, "FAILED", 6)) refresh_done = 1;
+        return;
+    }
+    pclose(icn_p);
+    icn_p = NULL;
+    for (int i = 0; i < napp; i++) if (!apps[i].tex) apps[i].tex_tried = 0;   /* icone arrivate: riprova a caricarle */
+}
+static void chk_poll(void) {
+    if (!chk_p) return;
+    struct pollfd pf = {fileno(chk_p), POLLIN, 0};
+    if (poll(&pf, 1, 0) <= 0) return;
+    char line[200];
+    if (fgets(line, sizeof line, chk_p)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "OK:NEW ", 7)) snprintf(chk_new, sizeof chk_new, "%s", line + 7);
+    }
+    pclose(chk_p);
+    chk_p = NULL;
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     signal(SIGSEGV, on_crash); signal(SIGBUS, on_crash); signal(SIGFPE, on_crash); signal(SIGABRT, on_crash); signal(SIGILL, on_crash);
@@ -1948,6 +1992,15 @@ int main(int argc, char **argv) {
         snprintf(client, sizeof client, "%s/r36s-store.py", dirname(self));
     }
 
+    if (!getenv("R36S_UI_SHOT") && !getenv("R36S_UI_KEYS")) {
+        /* subito, prima ancora della grafica: un processo scarica il catalogo nuovo (poi le icone mancanti) e un altro controlla la versione dello store,
+         * mentre qui si prepara lo schermo. Quando arriva la lista il catalogo e' gia' aggiornato (se la rete risponde) */
+        char cmd[2 * PATH_MAX + 200];
+        snprintf(cmd, sizeof cmd, "python3 '%s' store-check 2>/dev/null", client);
+        chk_p = popen(cmd, "r");
+        snprintf(cmd, sizeof cmd, "python3 '%s' refresh 2>/dev/null; R36S_QUICK=1 python3 '%s' icons 2>/dev/null", client, client);
+        icn_p = popen(cmd, "r");
+    }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 3;
@@ -2022,15 +2075,23 @@ int main(int argc, char **argv) {
     }
     Uint32 t_splash = SDL_GetTicks();
     splash_bar = 1;
-    splash(L(T_LOADING));
+    g_startmsg = L(T_LOADING);   /* come prima: "Carico il catalogo..." per tutto l'avvio */
+    splash(g_startmsg);
+    while (icn_p && !refresh_done && SDL_GetTicks() - t_splash < 3000) {   /* il catalogo si sta scaricando (di solito meno di 1 s): si aspetta, al massimo 3 s, con la barra viva */
+        SDL_PumpEvents();
+        icn_poll();
+        splash(g_startmsg);
+        SDL_Delay(50);
+    }
     load_apps();
-    splash_bar = 0;
+    icn_reload = 0;   /* se e' arrivato prima della lista, la lista lo usa gia' */
+    if (getenv("R36S_UI_SHOT") || getenv("R36S_UI_KEYS")) splash_bar = 0;   /* altrimenti la barra resta fino alla fine dei controlli di avvio (si spegne dopo 'ports') */
     if (!getenv("R36S_UI_SHOT") && !getenv("R36S_UI_KEYS")) {
         /* con KMS a doppio buffer un solo frame puo' non arrivare a video (e il buffer dopo il flip e' indefinito):
          * si ridisegna il logo intero ogni 60 ms fino a 1,6 s */
         while (SDL_GetTicks() - t_splash < 1600) {
             SDL_PumpEvents();
-            splash(L(T_LOADING));
+            splash(g_startmsg);
             SDL_Delay(60);
         }
     }
@@ -2042,6 +2103,7 @@ int main(int argc, char **argv) {
     if ((e = getenv("R36S_UI_SCROLL"))) st.dscroll = atoi(e);   /* prova: riga da cui parte la descrizione nel dettaglio (999 = in fondo) */
     clamp(&st);
 
+    if (shot && getenv("R36S_UI_SYNC")) icn_p = popen("sleep 3", "r");   /* prova: mostra l'indicatore di aggiornamento */
     if (shot) { /* prova: una schermata su file e basta */
         const char *open_ = getenv("R36S_UI_OPEN");
         once = open_ != NULL;
@@ -2079,18 +2141,13 @@ int main(int argc, char **argv) {
     }
     crash_stage = 2;
     if (!getenv("R36S_UI_KEYS")) {
-        char o[200] = "", m[128];
-        /* nuova versione dello store? (controllo veloce, 3 s al massimo) */
-        if (run_client("store-check", o, sizeof o, "") == 0 && !strncmp(o, "OK:NEW ", 7)) {
-            snprintf(m, sizeof m, L(T_Q_NEWSTORE1), o + 7);
-            if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
-                store_update(&st);
-                exit(changed ? 77 : 0);
-            }
-        }
+        char o[200] = "";
         /* prima volta: mettere lo store anche in Ports? */
         o[0] = 0;
-        if (run_client("ports", o, sizeof o, "") == 0 && !strncmp(o, "OK:ask", 6)) {
+        splash_bar = 1;   /* controllo locale, veloce: la barra resta viva */
+        int pr = run_client("ports", o, sizeof o, "");
+        splash_bar = 0;
+        if (pr == 0 && !strncmp(o, "OK:ask", 6)) {
             if (confirm(&st, L(T_Q_PORTS1), L(T_Q_PORTS2))) set_ports(1);
             else run_client("ports no", o, sizeof o, "");
         }
@@ -2100,7 +2157,40 @@ int main(int argc, char **argv) {
         draw_screen(&st);
         present();
         SDL_Event ev;
-        if (!SDL_WaitEvent(&ev)) break;
+        icn_poll();
+        if (icn_reload && st.focus == 0) {   /* catalogo aggiornato in sottofondo: rilegge la lista tenendo la stessa app selezionata */
+            icn_reload = 0;
+            char keep[64] = "";
+            if (st.sel >= 0 && st.sel < napp) snprintf(keep, sizeof keep, "%s", apps[st.sel].id);
+            load_apps();
+            for (int i = 0; keep[0] && i < napp; i++) if (!strcmp(apps[i].id, keep)) st.sel = i;
+            clamp(&st);
+            for (int i = 0; i < napp; i++) apps[i].tex_tried = 0;
+            continue;
+        }
+        if (chk_p || icn_p) {
+            chk_poll();
+            if (chk_new[0] && st.focus == 0) {   /* risposta arrivata: la domanda solo a lista libera (non nel dettaglio) */
+                char m[128];
+                snprintf(m, sizeof m, L(T_Q_NEWSTORE1), chk_new);
+                chk_new[0] = 0;
+                if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
+                    store_update(&st);
+                    exit(changed ? 77 : 0);
+                }
+                continue;
+            }
+            if (!SDL_WaitEventTimeout(&ev, 250)) continue;
+        } else if (chk_new[0] && st.focus == 0) {
+            char m[128];
+            snprintf(m, sizeof m, L(T_Q_NEWSTORE1), chk_new);
+            chk_new[0] = 0;
+            if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
+                store_update(&st);
+                exit(changed ? 77 : 0);
+            }
+            continue;
+        } else if (!SDL_WaitEvent(&ev)) break;
         do {
             if (ev.type == SDL_QUIT) {
                 run = 0;
