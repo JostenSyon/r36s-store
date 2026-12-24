@@ -690,11 +690,18 @@ def list_tsv():
     """Come list-json ma una riga per app, campi separati da TAB (per la UI in C, senza parser JSON)."""
     cat, st = catalog(), load_state()
     clean = lambda x: " ".join(str(x if x is not None else "").split())
-    for a in cat.values():
+    apps = list(cat.values())
+    try:   # le icone mancanti si scaricano insieme (prima una alla volta: con la rete lenta il tempo si sommava); l'ordine delle righe non cambia
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            icons = dict(zip((a["id"] for a in apps), ex.map(icon_path, apps)))
+    except Exception:
+        icons = {}
+    for a in apps:
         v = installed_version(a, st)
         status = "new" if v is None else ("update" if vkey(v) < vkey(a["version"]) else "installed")
         print("\t".join(clean(x) for x in (a["id"], a["name"], a["version"], v or "", status, a["author"],
-                                           a["type"], "1" if a["id"] in st else "0", icon_path(a) or "",
+                                           a["type"], "1" if a["id"] in st else "0", (icons[a["id"]] if a["id"] in icons else icon_path(a)) or "",
                                            desc(a), a.get("license", ""), where(a),
                                            launch_path(a) if a["id"] in st else "",
                                            "" if a.get("downloads") is None else str(a["downloads"]),

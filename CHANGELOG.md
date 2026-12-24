@@ -31,6 +31,7 @@
 - **Aggiorna tutto** sul tasto X, mostrato nella legenda quando c'e' un'app da aggiornare.
 - **Informazioni**: ora ha l'icona dello store, il titolo con la versione, la descrizione, "by JostenSyon" e il link github.com/JostenSyon/r36s-store, come nelle altre nostre app (nei tre stili).
 - **Schermi di altra forma**: nello stile lista ZyperOS la tela segue lo schermo come in ZyperOS (16:9 piu' larga, 1:1 piu' alta con piu' righe; il pannello resta al centro, largo al massimo 610 px). Sul 4:3 (R36S, Brick) nulla cambia. I due stili classici restano 640x480 al centro, con le bande del colore di fondo. Provato nell'emulatore e in Docker a 1024x768, 1280x720 e 720x720; su una console con schermo 16:9 o quadrato non ancora provato.
+- **Avvio piu' veloce**: le icone mancanti del catalogo si scaricano insieme invece che una alla volta (sul Mac a freddo l'elenco passa da 1,7 s a 0,5 s; l'elenco e' identico). Sulla R36S misurato che la rete a volte si ferma 8 secondi su una connessione a GitHub: quello non cambia.
 - **Avvio**: durante il caricamento del catalogo (dalla rete, anche 10 secondi) la schermata di avvio resta viva con una barra che scorre, invece dello schermo nero.
 - Provato in Docker aarch64 con una Brick simulata; su una Brick vera non ancora provato.
 
