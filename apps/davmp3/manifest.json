@@ -1,19 +1,19 @@
 {
   "id": "davmp3",
   "name": "DavMP3",
-  "version": "1.0.0",
+  "version": "1.1.1",
   "description": "Music player with equalizer, gapless playback, crossfade, playlists, sleep timer and a visualizer. Keeps playing when you close the screen.",
   "description_it": "Lettore musicale con equalizzatore, riproduzione gapless, crossfade, playlist, timer di spegnimento e visualizzatore. Continua a suonare quando chiudi lo schermo.",
   "author": "djparentx",
   "type": "ports",
   "launcher": "DavMP3.sh",
-  "url": "https://github.com/djparentx/DavMP3/releases/download/v1.0.0/davmp3-arm64-compatibility-build.zip",
-  "sha256": "5236ec76ca7f2a6f993ad82ffa295c71ee7c2c146a79c81880329e00c01ebac3",
+  "url": "https://github.com/djparentx/DavMP3/releases/download/v1.1.1/davmp3-arm64-ports-build.zip",
+  "sha256": "241196c42ea0428dea2c2902e639e304f390539537aa93cacfb90f8587a4e499",
   "license": "CC BY-NC-ND 4.0",
   "source": "https://github.com/djparentx/DavMP3",
   "auto_update": {
     "repo": "djparentx/DavMP3",
-    "asset": "davmp3-arm64-compatibility-build.zip"
+    "asset": "davmp3-arm64-ports-build.zip"
   },
   "tested": [
     "darkos"
