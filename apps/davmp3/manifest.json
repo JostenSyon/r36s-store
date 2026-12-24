@@ -13,9 +13,12 @@
   "source": "https://github.com/djparentx/DavMP3",
   "auto_update": {
     "repo": "djparentx/DavMP3",
-    "asset": "davmp3-arm64-ports-build.zip"
+    "asset": "davmp3-arm64-*.zip"
   },
   "tested": [
-    "darkos"
-  ]
+    "darkos",
+    "zyperos"
+  ],
+  "zyperos_wrapper": "davmp3",
+  "zyperos_wrapper_orig": "davmp3/DavMP3.orig.sh"
 }

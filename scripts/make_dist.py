@@ -9,7 +9,7 @@ Installazione: copia il file nella cartella "tools" della SD, poi Tools -> R36S 
 """
 import glob, hashlib, io, json, os, shutil, sys, tarfile, zipfile
 
-STORE_VERSION = "1.5.0"  # versione dello store stesso (client + UI)
+STORE_VERSION = "1.5.1"  # versione dello store stesso (client + UI)
 WITH_DEMO = "--with-demo" in sys.argv
 
 files = {}  # nome nel tar -> bytes
@@ -85,6 +85,7 @@ files["store-version.txt"] = (STORE_VERSION + "\n").encode()
 files["store-icon.png"] = open("ui/assets/icon.png", "rb").read()
 files["zy_look.py"] = open("ui/assets/zy_look.py", "rb").read()  # accent e tema chiaro/scuro di ZyperOS
 files["make_icon.py"] = open("ui/assets/make_icon.py", "rb").read()  # icona dello store su ZyperOS (accent dell'utente)
+files["wrapper-davmp3.sh"] = open("wrappers/davmp3.sh", "rb").read()  # launcher di DavMP3 per ZyperOS (il client lo mette al posto di quello per dArkOS)
 files["keys-zyperos.gptk"] = open("ui/assets/keys-zyperos.gptk", "rb").read()  # tasti su ZyperOS
 SPLASH = "ui/assets/splash-logo.png"
 if os.path.exists(SPLASH):

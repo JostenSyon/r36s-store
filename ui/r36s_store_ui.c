@@ -1712,7 +1712,7 @@ static void panel(int x, int y, int w, int h, const char *title) {
     fill(x + 16, y + 40, w - 32, 1, C_BORDER);
 }
 
-/* icona dello store per Informazioni: store-icon.png accanto al client (e' quella del pacchetto); se manca, l'icona scelta per ZyperOS; se manca anche quella, niente */
+/* icona dello store per Informazioni: su ZyperOS quella in uso nel sistema (scelta nelle Impostazioni); altrimenti, o se manca, store-icon.png accanto al client */
 static SDL_Texture *about_icon(void) {
     static SDL_Texture *t = NULL;
     static int tried = 0;
@@ -1722,8 +1722,8 @@ static SDL_Texture *about_icon(void) {
     snprintf(path, sizeof path, "%s", client);
     char *sl = strrchr(path, '/');
     snprintf(sl ? sl + 1 : path, 32, "store-icon.png");
-    SDL_Surface *su = IMG_Load(path);
-    if (!su && zy_env) su = IMG_Load(ZY_ICON);
+    SDL_Surface *su = zy_env ? IMG_Load(ZY_ICON) : NULL;   /* su ZyperOS: l'icona che il sistema mostra per lo store (col suo accent) */
+    if (!su) su = IMG_Load(path);
     if (!su) return NULL;
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");   /* 256 px ridotta a 64: morbida */
     t = SDL_CreateTextureFromSurface(ren, su);
