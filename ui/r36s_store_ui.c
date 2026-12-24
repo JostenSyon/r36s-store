@@ -31,8 +31,11 @@
 /* nome mostrato: una sola riga da cambiare per un rebrand (il nome del file R36S Store.sh NON cambia) */
 #define STORE_NAME "R36S Store"
 
-#define W 640
-#define H 480
+/* tela logica: 640x480 (4:3: R36S, Brick). Nello stile nativo segue la forma dello schermo come ZyperOS (16:9 piu' larga, 1:1 piu' alta);
+ * i due stili classici restano sempre 640x480 al centro, con le bande riempite del colore di fondo. W e H sono la tela in uso. */
+static int W = 640, H = 480;
+static int phys_w = 640, phys_h = 480;   /* misura vera dello schermo */
+static int LW = 640, LH = 480;   /* la tela dello stile nativo per lo schermo di questa console */
 #define MAX_APPS 64
 #define LIST_X 14
 #define LIST_Y 48
@@ -67,7 +70,8 @@ static int theme = 0;
 static int look = 0, look_round = 0, zy_look = 0;   /* stile: 0 lista ZyperOS nativa, 1 classico squadrato, 2 classico arrotondato (R36S_LOOK=zyperos|square|round); zy_look = stile nativo; look_round = angoli tondi nel classico */
 static void apply_theme(int t);
 static void round_fonts(void);
-static void apply_look(int l) { look = l < 0 || l > 2 ? 1 : l; zy_look = look == 0; look_round = look == 2; round_fonts(); apply_theme(theme); }
+static void canvas_apply(void);
+static void apply_look(int l) { look = l < 0 || l > 2 ? 1 : l; zy_look = look == 0; look_round = look == 2; canvas_apply(); round_fonts(); apply_theme(theme); }
 #define RGB(r, g, b) ((SDL_Color){r, g, b, 255})
 
 static SDL_Color accent = {172, 78, 46, 255};   /* accent del tema Cartone: terracotta; su ZyperOS quello scelto nel sistema (R36S_ACCENT=r,g,b) */
@@ -103,7 +107,7 @@ static void apply_theme(int t) {
 
 /* ---------- lingua e impostazioni ---------- */
 
-enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
+enum { T_TAGLINE, T_LOADING, T_CHK_UPD, T_SYNCING, T_SYNC, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
        T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
@@ -117,6 +121,9 @@ enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_A
 static const char *STR[T_COUNT][2] = {
     [T_TAGLINE] = {"The handheld app store", "Lo store di app per console portatili"},
     [T_LOADING] = {"Loading the catalog...", "Carico il catalogo..."},
+    [T_SYNCING] = {"Syncing the catalog...", "Sincronizzo il catalogo..."},
+    [T_SYNC] = {"syncing...", "sync..."},
+    [T_CHK_UPD] = {"Checking app updates...", "Controllo gli aggiornamenti..."},
     [T_INSTALL] = {"Install", "Installa"},
     [T_UPDATE] = {"Update", "Aggiorna"},
     [T_REINSTALL] = {"Reinstall", "Reinstalla"},
@@ -196,7 +203,7 @@ static const char *STR[T_COUNT][2] = {
     [T_STYLE_ROUND] = {"Classic rounded", "Classico arrotondato"},
     [T_UPDALL] = {"Update all", "Aggiorna tutto"},
     [T_Q_UPDALL] = {"%d apps will be updated", "Si aggiornano %d app"},
-    [T_UPDALL_DESC] = {"Updates every app that has a new version: %s.", "Aggiorna ogni app che ha una nuova versione: %s."},
+    [T_UPDALL_DESC] = {"Updates: %s", "Aggiorna: %s"},
     [T_UPDATING_N] = {"Updating %d of %d", "Aggiorno %d di %d"},
     [T_UPDALL_OK] = {"%d apps updated", "%d app aggiornate"},
     [T_UPDALL_FAIL] = {"%d did not update", "%d non aggiornate"},
@@ -307,6 +314,21 @@ static void save_cfg(void) {
 
 static void set_color(SDL_Color c) { SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a); }
 
+static void canvas_for(int w, int h) {   /* come canvas_for() del Toolbox */
+    if (w < 1 || h < 1) { LW = 640; LH = 480; return; }
+    if (w * 3 >= h * 4) { LH = 480; LW = (480 * w + h / 2) / h; if (LW < 640) LW = 640; }   /* piu' largo di 4:3 */
+    else { LW = 640; LH = (640 * h + w / 2) / w; if (LH < 480) LH = 480; }   /* piu' stretto */
+}
+static void canvas_apply(void) {
+    W = zy_look ? LW : 640; H = zy_look ? LH : 480;
+    if (ren) SDL_RenderSetLogicalSize(ren, W, H);
+}
+static void clear_all(SDL_Color c) {   /* tutto lo schermo, bande comprese, del colore di fondo */
+    SDL_RenderSetLogicalSize(ren, 0, 0);
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
+    SDL_RenderClear(ren);
+    SDL_RenderSetLogicalSize(ren, W, H);
+}
 static void zrr(int x, int y, int w, int h, int rad, SDL_Color c, int a);
 static void zring(int x, int y, int w, int h, int rad, SDL_Color c);
 static void fill(int x, int y, int w, int h, SDL_Color c) {
@@ -379,6 +401,8 @@ static int draw_text(TTF_Font *f, const char *s, int x, int y, SDL_Color c, int 
 
 
 static int splash_ok = 0; /* 1 se il logo e' stato caricato (per il log) */
+static const char *g_startmsg = NULL;   /* messaggio della schermata di avvio (stesso per tutta la durata) */
+static int splash_bar = 0;   /* 1: sotto il messaggio una barra che scorre (il catalogo si sta caricando) */
 
 /* schermata di avvio e di uscita. dArkOS: sempre su nero, con il logo R36S (l'icona classica e' solo di dArkOS).
  * ZyperOS: l'icona scelta nelle impostazioni (la stessa dello scaffale Ports, busta nel colore giusto) sul colore del tema. */
@@ -392,18 +416,21 @@ static void splash(const char *msg) {
     snprintf(path, sizeof path, "%s", client);
     char *sl = strrchr(path, '/');
     snprintf(sl ? sl + 1 : path, 32, "splash-logo.png");
-    set_color(bg);
-    SDL_RenderClear(ren);
-    SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
-    splash_ok = s != NULL;
-    if (s) {
-        SDL_Texture *t = SDL_CreateTextureFromSurface(ren, s);
-        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+    clear_all(bg);
+    /* il logo si decodifica una volta sola: la schermata di avvio si ridisegna ogni 60 ms e su una console lenta decodificare il PNG ogni volta pesava */
+    static SDL_Texture *logo = NULL;
+    static int logo_bag = -1;
+    if (logo_bag != bag) {
+        if (logo) { SDL_DestroyTexture(logo); logo = NULL; }
+        SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
+        if (s) { logo = SDL_CreateTextureFromSurface(ren, s); SDL_FreeSurface(s); if (logo) SDL_SetTextureBlendMode(logo, SDL_BLENDMODE_BLEND); }
+        logo_bag = bag;
+    }
+    splash_ok = logo != NULL;
+    if (logo) {
         int side = bag ? 256 : 300;
         SDL_Rect d = {(W - side) / 2, bag ? 70 : 16, side, side};
-        SDL_RenderCopy(ren, t, NULL, &d);
-        SDL_DestroyTexture(t);
-        SDL_FreeSurface(s);
+        SDL_RenderCopy(ren, logo, NULL, &d);
     } else {
         int tw = text_w(f_big, STORE_NAME);
         draw_text(f_big, STORE_NAME, (W - tw) / 2, 150, c_name, 0);
@@ -411,6 +438,15 @@ static void splash(const char *msg) {
     const char *l1 = L(T_TAGLINE), *l2 = msg;
     draw_text(f_med, l1, (W - text_w(f_med, l1)) / 2, bag ? 358 : 340, c_tag, 0);
     draw_text(f_small, l2, (W - text_w(f_small, l2)) / 2, H - 34, c_msg, 0);
+    if (splash_bar) {   /* barra senza percentuale (la rete non dice quanto manca): un tratto che va avanti e indietro */
+        int bw = 240, bh = 6, bx = (W - bw) / 2, by = H - 52, seg = 70;
+        int ph = (int)(SDL_GetTicks() % 1400), pos = ph < 700 ? ph : 1400 - ph;
+        SDL_Rect tr = {bx, by, bw, bh}, sg = {bx + pos * (bw - seg) / 700, by, seg, bh};
+        set_color(RGB(c_tag.r / 2 + bg.r / 2, c_tag.g / 2 + bg.g / 2, c_tag.b / 2 + bg.b / 2));
+        SDL_RenderFillRect(ren, &tr);
+        set_color(c_msg);
+        SDL_RenderFillRect(ren, &sg);
+    }
     SDL_RenderPresent(ren);
 }
 
@@ -463,11 +499,12 @@ static int draw_wrapped(TTF_Font *f, const char *s, int x, int y, int maxw, int 
     return lines;
 }
 
-#define VIS_ROWS (zy_look ? 6 : VISIBLE)
+#define VIS_ROWS (zy_look ? 6 + (H - 480) / 40 : VISIBLE)
 typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
 static State *g_st;
+static FILE *icn_p;   /* aggiornamento del catalogo e delle icone in sottofondo (definito piu' avanti) */
 static int g_cancel_hint = 0; /* durante il download si puo' annullare con B (il client non ha ancora scritto nulla) */
 #define RUN_CANCELLED (-2)
 #define CANCEL_UNTIL 86       /* dall'86% il client controlla e copia i file: non si interrompe piu' */
@@ -499,6 +536,7 @@ static int run_client_c(const char *args, char *out, size_t outn, const char *ti
     while (!eof && !cancelled) {
         struct pollfd pf = {fd[0], POLLIN, 0};
         int r = poll(&pf, 1, 80);
+        if (r == 0 && splash_bar) { SDL_PumpEvents(); splash(g_startmsg ? g_startmsg : L(T_LOADING)); }   /* controlli all'avvio: la barra continua a muoversi mentre il client lavora */
         if (r > 0) {
             ssize_t k = read(fd[0], buf, sizeof buf);
             if (k <= 0) { eof = 1; }
@@ -546,11 +584,17 @@ static void load_apps_raw(void) {
         if (apps[i].tex) SDL_DestroyTexture(apps[i].tex);
     napp = 0;
     char cmd[PATH_MAX + 64];
-    snprintf(cmd, sizeof cmd, "R36S_LANG=%s python3 '%s' list-tsv 2>/dev/null", lang ? "it" : "en", client);
+    snprintf(cmd, sizeof cmd, "R36S_QUICK=1 R36S_LANG=%s python3 '%s' list-tsv 2>/dev/null", lang ? "it" : "en", client);
     FILE *p = popen(cmd, "r");
     if (!p) return;
     char line[2048];
-    while (napp < MAX_APPS && fgets(line, sizeof line, p)) {
+    while (napp < MAX_APPS) {
+        if (splash_bar) {   /* all'avvio il catalogo puo' venire dalla rete (anche 10 s): intanto la schermata di avvio resta viva */
+            struct pollfd pf = {fileno(p), POLLIN, 0};
+            int r;
+            while ((r = poll(&pf, 1, 60)) == 0) { SDL_PumpEvents(); splash(g_startmsg ? g_startmsg : L(T_LOADING)); }
+        }
+        if (!fgets(line, sizeof line, p)) break;
         line[strcspn(line, "\r\n")] = 0;
         char *f[18] = {0};
         char *cur = line;
@@ -590,6 +634,7 @@ static void load_apps_raw(void) {
 static void fake_states(void) {
     if (getenv("R36S_UI_FAKE")) {   /* prova: qualche app installata e una aggiornabile, per vedere gli stati */
         for (int i = 0; i < napp; i++) {
+            if (!strcmp(getenv("R36S_UI_FAKE"), "all")) { snprintf(apps[i].installed, sizeof apps[i].installed, "0.9"); snprintf(apps[i].status, sizeof apps[i].status, "update"); apps[i].removable = 1; continue; }   /* prova: tutte aggiornabili */
             if (i % 3 == 1) { snprintf(apps[i].installed, sizeof apps[i].installed, "%s", apps[i].version); snprintf(apps[i].status, sizeof apps[i].status, "ok"); apps[i].removable = 1; snprintf(apps[i].launch, sizeof apps[i].launch, "x"); }
             if (i % 3 == 2) { snprintf(apps[i].installed, sizeof apps[i].installed, "0.9"); snprintf(apps[i].status, sizeof apps[i].status, "update"); apps[i].removable = 1; }
             if (i == 0) snprintf(apps[i].tested, sizeof apps[i].tested, "zyperos,darkos");
@@ -744,8 +789,8 @@ static void r_background(void) {
         if (key) bg = cardboard_tex(C_BG);
         bgkey = key;
     }
+    clear_all(C_BG);
     if (bg) SDL_RenderCopy(ren, bg, NULL, NULL);
-    else { set_color(C_BG); SDL_RenderClear(ren); }
 }
 
 static int primary_index(App *a) { return a->launch[0] ? 1 : 0; }
@@ -775,6 +820,7 @@ static SDL_Color Z_BG, Z_PANEL, Z_TEXT, Z_SUB, Z_SOFT, Z_LINE, Z_BADGE, Z_PILL, 
 #define ZU(n) ((int)((n) * 0.625f + 0.5f))   /* la tela di ZyperOS e' 1024x768: 640x480 = 0,625 px per unita' */
 #define ZHEX(v) RGB((v) >> 16, ((v) >> 8) & 255, (v) & 255)
 #define ZROWS 6
+static int zrows = ZROWS, zrows_max = 99;   /* righe del pannello: 6 piu' quelle che la tela alta puo' contenere (zrows_max le limita per Impostazioni e Informazioni) */
 static int zrow_h = ZU(72), zp_top = 0;   /* altezza riga e y del pannello: la pagina elenco li stringe per far posto alla descrizione */
 #define ZROW_H zrow_h
 
@@ -960,11 +1006,12 @@ static int zp_x, zp_w, zp_pad, zp_y0, zp_rule, zp_cy;   /* geometria dell'ultimo
 
 /* cornice di una pagina: stessa dimensione e proporzioni della Toolbox (6 righe da 72 unita') */
 static void zpanel(const char *title, const char *right) {
-    int pad = ZU(56), pw = ZU(976), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
+    int pad = ZU(56), pw = W - ZU(48) > ZU(976) ? ZU(976) : W - ZU(48), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
     int head_h = 34 + pad, co = head_h + pad / 2;   /* banda del titolo = riga del ruolo label (34 px) + pad */
-    int ph = co + ZROWS * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
-    set_color(Z_BG);
-    SDL_RenderClear(ren);
+    zrows = ZROWS + (H - 480) / ZROW_H;
+    if (zrows > zrows_max) zrows = zrows_max;
+    int ph = co + zrows * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
+    clear_all(Z_BG);
     for (int k = 3; k >= 1; k--) zrr(px - k, py + 2 + k, pw + 2 * k, ph, rad + k, RGB(0, 0, 0), z_dark ? 20 : 7);
     zrr(px, py, pw, ph, rad, Z_LINE, 255);
     zrr(px + fr, py + fr, pw - 2 * fr, ph - 2 * fr, rad - fr, Z_PANEL, 255);
@@ -975,9 +1022,9 @@ static void zpanel(const char *title, const char *right) {
     ztext(zf_head, t, px + pw / 2, ty, Z_SOFT, 1);
     if (right) ztext(zf_small, right, px + pw - pad, ty, Z_SUB, 2);   /* contatore o tipo, meta text-dim a destra del titolo */
     fill(px + pad, py + head_h, pw - 2 * pad, 2, Z_LINE);
-    zp_rule = py + co + ZROWS * ZROW_H;
+    zp_rule = py + co + zrows * ZROW_H;
     zp_x = px; zp_w = pw; zp_pad = pad; zp_y0 = py + co;
-    zp_cy = 450;   /* centro della legenda: DS_FOOT_Y = 720 u = 450 px, sotto il pannello */
+    zp_cy = H - 30;   /* centro della legenda: DS_FOOT_Y = 720 u = 450 px, sotto il pannello */
 }
 
 /* una riga della lista; dot: 0 niente, 1 verde (installata), 2 avviso (aggiornabile) a sinistra del valore */
@@ -1004,13 +1051,14 @@ static void zarrow(int cy, int up) {   /* triangolino "c'e' altro" */
 }
 
 static void zy_list_page(State *st) {
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     zrow_h = 40; zp_top = 14;   /* 6 app da 40 px + riquadro fisso con la descrizione: tutto in 480 px senza scorrere */
     zpanel(STORE_NAME, cnt);
     zrow_h = 40;
     if (napp <= 0) ztext(zf_row, L(T_NOAPPS), W / 2, zp_y0 + 3 * ZROW_H, Z_SUB, 1);
-    for (int r = 0; r < ZROWS && st->top + r < napp; r++) {
+    for (int r = 0; r < zrows && st->top + r < napp; r++) {
         App *a = &apps[st->top + r];
         char vb[40];
         snprintf(vb, sizeof vb, "%s", a->version);
@@ -1019,7 +1067,7 @@ static void zy_list_page(State *st) {
         zrow(r, st->top + r == st->sel, a->name, vb, !a->installed[0] ? 0 : strcmp(a->status, "update") == 0 ? 2 : 1);
     }
     if (st->top > 0) zarrow(zp_y0 - 8, 1);
-    if (st->top + ZROWS < napp) zarrow(zp_rule + 8, 0);
+    if (st->top + zrows < napp) zarrow(zp_rule + 8, 0);
     if (napp > 0) {   /* descrizione dell'app scelta: riquadro fisso sotto l'elenco, 3 righe al massimo, "..." se e' piu' lunga */
         App *a = &apps[st->sel];
         int bx = zp_x + zp_pad, bw = zp_w - 2 * zp_pad;
@@ -1076,7 +1124,7 @@ static void zy_detail_page(State *st) {
             cx += tw + 24;
         }
     }
-    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + ZROWS * ZROW_H - bh - 2;
+    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + zrows * ZROW_H - bh - 2;
     int dy = (a->tested[0] ? yy + 12 : yy - 11) + 8;   /* la descrizione sta sotto l'ultima riga e sopra i pulsanti */
     if (dy < y0 + 4 + isz + 8) dy = y0 + 4 + isz + 8;
     static char dl[ZL_N][160];
@@ -1107,8 +1155,9 @@ static void zy_screen(State *st) {
 }
 
 /* finestra sopra la pagina (conferme, messaggi): scrim (28 % chiaro, 47 % scuro) e un pannello centrato */
+static int zp_square = 0, zp_accent = 0;   /* angoli vivi (look.corners = square di ZyperOS) nel popup di sistema */
 static void zy_popup(const char *title, int h) {
-    int w = 480, x = (W - w) / 2, y = (H - h) / 2, rad = ZU(28), fr = ZU(3);
+    int w = 480, x = (W - w) / 2, y = (H - h) / 2, rad = zp_square ? 4 : ZU(28), fr = ZU(3);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, z_dark ? 120 : 71);
     SDL_Rect all = {0, 0, W, H};
@@ -1121,7 +1170,7 @@ static void zy_popup(const char *title, int h) {
         snprintf(t, sizeof t, "%s", title);
         fit(zf_head, t, w - 80);
         ztext(zf_head, t, W / 2, y + 40, Z_SOFT, 1);
-        fill(x + 36, y + 66, w - 72, 2, Z_LINE);
+        fill(x + 36, y + 65, w - 72, zp_accent ? 4 : 2, zp_accent ? Z_PILL : Z_LINE);
     }
 }
 
@@ -1154,36 +1203,37 @@ static void zy_modal(const char *l1, const char *l2) {
 
 /* avanzamento: pagina intera su ground come System Update (F.1): titolo label text-soft, barra 11 px track + accent-ink da x 56 a 584 px, sotto testo e percentuale in meta text-dim */
 static void zy_progress(const char *title, int pct, const char *text, int cancel_hint) {
-    set_color(Z_BG);
-    SDL_RenderClear(ren);
-    ztext(zf_head, title, W / 2, ZU(66), Z_SOFT, 1);
+    clear_all(Z_BG);
+    int xo = (W - 640) / 2, yo = (H - 480) / 2;   /* sulla tela piu' grande la pagina sta al centro (a 640x480 e' 0) */
+    ztext(zf_head, title, W / 2, ZU(66) + yo, Z_SOFT, 1);
     if (g_st && napp > 0) {
         App *a = &apps[g_st->sel];
         SDL_Texture *t = icon_of(a);
-        SDL_Rect ir = {W / 2 - 48, 92, 96, 96};
+        SDL_Rect ir = {W / 2 - 48, 92 + yo, 96, 96};
         if (t) SDL_RenderCopy(ren, t, NULL, &ir);
         else zrr(ir.x, ir.y, 96, 96, ZU(28), Z_BADGE, 255);
         char nm[80];
         snprintf(nm, sizeof nm, "%s", a->name);
         fit(zf_title, nm, W - 120);
-        ztext(zf_title, nm, W / 2, 222, Z_TEXT, 1);
+        ztext(zf_title, nm, W / 2, 222 + yo, Z_TEXT, 1);
     }
-    int bx = ZU(90), bw = ZU(934) - bx, by = ZU(572), bh = ZU(18);
+    int bx = ZU(90) + xo, bw = ZU(934) - ZU(90), by = ZU(572) + yo, bh = ZU(18);
     zrr(bx, by, bw, bh, bh / 2, Z_TRACK, 255);
     if (pct > 0) zrr(bx, by, bw * pct / 100 < bh ? bh : bw * pct / 100, bh, bh / 2, Z_INK, 255);
     char b[160], pc[8];
     snprintf(b, sizeof b, "%s", text);
     snprintf(pc, sizeof pc, "%d%%", pct);
     fit(zf_meta, b, bw - 90);
-    ztext(zf_meta, b, bx, ZU(626), Z_SUB, 0);
-    ztext(zf_meta, pc, bx + bw, ZU(626), Z_SUB, 2);
-    if (cancel_hint) { const char *k[1] = {"B"}, *l[1] = {L(T_K_CANCEL)}; zlegend(450, k, l, 1); }
+    ztext(zf_meta, b, bx, ZU(626) + yo, Z_SUB, 0);
+    ztext(zf_meta, pc, bx + bw, ZU(626) + yo, Z_SUB, 2);
+    if (cancel_hint) { const char *k[1] = {"B"}, *l[1] = {L(T_K_CANCEL)}; zlegend(H - 30, k, l, 1); }
 }
 
 static void rz_screen(State *st) {
     r_background();
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     r_text(f_med, STORE_NAME, 20, 24, C_TEXT, 0);
     int cw = text_w(f_small, cnt) + 24;
     r_rrect(W - 14 - cw, 12, cw, 24, 12, C_BADGE);
@@ -1301,8 +1351,7 @@ static void rz_screen(State *st) {
 static void draw_screen(State *st) {
     if (zy_look) { zy_screen(st); return; }
     if (look_round) { rz_screen(st); return; }
-    set_color(C_BG);
-    SDL_RenderClear(ren);
+    clear_all(C_BG);
 
     /* barra in alto (nel tema Cartone: striscia di cartone con la linea tratteggiata da strappare) */
     SDL_Color hd = theme >= 2 ? RGB(96, 72, 46) : C_DIM;
@@ -1310,8 +1359,9 @@ static void draw_screen(State *st) {
     draw_text(f_small, STORE_NAME, 16, 12, hd, 0);
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
-    char cnt[32];
+    char cnt[64];
     snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     draw_text(f_small, cnt, W - 16, 12, hd, 1);
 
     /* lista */
@@ -1601,6 +1651,18 @@ static void do_action(State *st, int remove_it) {
 }
 
 /* aggiorna una dopo l'altra tutte le app con una nuova versione */
+/* nomi separati da virgole che stanno in "budget" caratteri; i restanti diventano ", +N" (con tante app il testo usciva dal riquadro) */
+static void name_list(char *out, size_t outn, char (*nm)[64], int n, int budget) {
+    size_t len = 0;
+    out[0] = 0;
+    for (int k = 0; k < n; k++) {
+        size_t add = strlen(nm[k]) + (k ? 2 : 0);
+        if (k && len + add > (size_t)budget) { snprintf(out + len, outn - len, ", +%d", n - k); return; }
+        if (len + add + 1 >= outn) break;
+        len += (size_t)snprintf(out + len, outn - len, "%s%s", k ? ", " : "", nm[k]);
+    }
+}
+
 static void update_all(State *st) {
     int ids[MAX_APPS], n = 0;
     char idv[MAX_APPS][48], names[MAX_APPS][64];
@@ -1611,7 +1673,7 @@ static void update_all(State *st) {
     snprintf(q, sizeof q, L(T_Q_UPDALL), n);
     zm_title = L(T_UPDALL); zm_word = L(T_UPDATE); zm_name = NULL; zm_lose = 0;
     char lst[300] = "", dd[360];
-    for (int k = 0; k < n; k++) if (strlen(lst) + strlen(names[k]) + 3 < sizeof lst) snprintf(lst + strlen(lst), sizeof lst - strlen(lst), "%s%s", k ? ", " : "", names[k]);
+    name_list(lst, sizeof lst, names, n, 52);
     snprintf(dd, sizeof dd, STR[T_UPDALL_DESC][lang], lst);
     int sel0 = st->sel;
     int ok = confirm(st, q, dd);
@@ -1619,7 +1681,7 @@ static void update_all(State *st) {
     if (!ok) return;
     g_st = st;
     int done = 0, failed = 0;
-    char out[512], bad[200] = "";
+    char out[512], bad[200] = "", badn[MAX_APPS][64]; int nbad = 0;
     for (int k = 0; k < n; k++) {
         st->sel = ids[k];   /* l'icona e il nome nella pagina di avanzamento sono quelli dell'app in corso */
         char title[96], args[128];
@@ -1628,10 +1690,11 @@ static void update_all(State *st) {
         draw_progress(title, 0, names[k]);
         int rc = run_client_c(args, out, sizeof out, title, 0);
         if (rc == 0) { done++; changed = 1; draw_progress(title, 100, names[k]); if (!once) SDL_Delay(200); }
-        else { failed++; if (strlen(bad) + strlen(names[k]) + 3 < sizeof bad) snprintf(bad + strlen(bad), sizeof bad - strlen(bad), "%s%s", bad[0] ? ", " : "", names[k]); }
+        else { failed++; snprintf(badn[nbad++], 64, "%s", names[k]); }
     }
     load_apps();
     st->sel = sel0 < napp ? sel0 : 0; st->top = 0; st->focus = 0; clamp(st);
+    name_list(bad, sizeof bad, badn, nbad, 40);
     char m1[96], m2[240] = "";
     snprintf(m1, sizeof m1, L(T_UPDALL_OK), done);
     if (failed) snprintf(m2, sizeof m2, "%s: %s", (snprintf(q, sizeof q, L(T_UPDALL_FAIL), failed), q), bad);
@@ -1649,6 +1712,28 @@ static void panel(int x, int y, int w, int h, const char *title) {
     fill(x + 16, y + 40, w - 32, 1, C_BORDER);
 }
 
+/* icona dello store per Informazioni: store-icon.png accanto al client (e' quella del pacchetto); se manca, l'icona scelta per ZyperOS; se manca anche quella, niente */
+static SDL_Texture *about_icon(void) {
+    static SDL_Texture *t = NULL;
+    static int tried = 0;
+    if (tried) return t;
+    tried = 1;
+    char path[PATH_MAX + 32];
+    snprintf(path, sizeof path, "%s", client);
+    char *sl = strrchr(path, '/');
+    snprintf(sl ? sl + 1 : path, 32, "store-icon.png");
+    SDL_Surface *su = IMG_Load(path);
+    if (!su && zy_env) su = IMG_Load(ZY_ICON);
+    if (!su) return NULL;
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");   /* 256 px ridotta a 64: morbida */
+    t = SDL_CreateTextureFromSurface(ren, su);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_FreeSurface(su);
+    return t;
+}
+
+#define ABOUT_BY "by JostenSyon"
+#define ABOUT_LINK "github.com/JostenSyon/r36s-store"
 static void about(State *st) {
     char l[4][200];
     snprintf(l[0], sizeof l[0], L(T_ABOUT_VER), store_version);
@@ -1664,13 +1749,23 @@ static void about(State *st) {
     }
     snprintf(l[2], sizeof l[2], L(T_ABOUT_CAT), !strcmp(kind, "online") ? L(T_SRC_ONLINE) : !strcmp(kind, "cache") ? L(T_SRC_CACHE) : L(T_ABOUT_BUILTIN));
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
-    if (zy_look) {
-        zpanel(L(T_ABOUT), NULL);
-        int cy = zp_y0 + 36;
-        ztext(zf_head, l[0], W / 2, cy, Z_TEXT, 1);
-        int n = zwrap(zf_small, l[1], W / 2, cy + 26, 440, 3, 22, Z_SOFT, 1);
-        ztext(zf_small, l[2], W / 2, cy + 40 + n * 22 + 14, Z_SUB, 1);
-        ztext(zf_small, l[3], W / 2, cy + 40 + n * 22 + 42, Z_SUB, 1);
+    SDL_Texture *ic = about_icon();
+    if (zy_look) {   /* come Informazioni della Toolbox: icona, titolo con versione, descrizione, by, link */
+        zrows_max = 6; zpanel(L(T_ABOUT), NULL); zrows_max = 99;
+        int cx = W / 2, y = zp_y0 + 2;
+        if (ic) { SDL_Rect d = {cx - 32, y, 64, 64}; SDL_RenderCopy(ren, ic, NULL, &d); }
+        y += ic ? 64 + 20 : 20;
+        ztext(zf_head, l[0], cx, y, Z_TEXT, 1);
+        y += 24;
+        int n = zwrap(zf_small, l[1], cx, y, 440, 3, 20, Z_SOFT, 1);
+        y += n * 20 + 16;
+        ztext(zf_meta, ABOUT_BY, cx, y, Z_TEXT, 1);
+        y += 24;
+        ztext(zf_small, ABOUT_LINK, cx, y, Z_SUB, 1);
+        y += 24;
+        ztext(zf_tiny, l[2], cx, y, Z_SUB, 1);
+        y += 18;
+        ztext(zf_tiny, l[3], cx, y, Z_SUB, 1);
         const char *k[1] = {"A"}, *lg[1] = {L(T_K_OK)};
         zlegend(zp_cy, k, lg, 1);
         present();
@@ -1678,11 +1773,17 @@ static void about(State *st) {
         return;
     }
     draw_screen(st);
-    int w = 500, h = 200, x = (W - w) / 2, y = (H - h) / 2;
+    int w = 580, h = 300, x = (W - w) / 2, y = (H - h) / 2;
     panel(x, y, w, h, L(T_ABOUT));
-    for (int i = 0; i < 4; i++) {
-        fit(f_norm, l[i], w - 32);
-        draw_text(f_norm, l[i], x + 16, y + 54 + i * 28, i == 0 ? C_SELB : C_TEXT, 0);
+    int cx = x + w / 2, ty = y + 52;
+    if (ic) { SDL_Rect d = {cx - 32, ty, 64, 64}; SDL_RenderCopy(ren, ic, NULL, &d); ty += 72; }
+    const char *tx[5] = {l[0], l[1], ABOUT_BY, ABOUT_LINK, l[2]};
+    for (int i = 0; i < 6; i++) {
+        const char *t = i < 5 ? tx[i] : l[3];
+        char b[200];
+        snprintf(b, sizeof b, "%s", t);
+        fit(f_norm, b, w - 32);
+        draw_text(f_norm, b, cx - text_w(f_norm, b) / 2, ty + i * 24, i == 0 ? C_SELB : i == 3 || i >= 4 ? C_DIM : C_TEXT, 0);
     }
     present();
     wait_ok();
@@ -1751,7 +1852,7 @@ static void settings(State *st) {
                               look == 0 ? L(T_STYLE_NATIVE) : look == 2 ? L(T_STYLE_ROUND) : L(T_STYLE_SQUARE), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
         if (zy_env && !icon_tex) icon_apply();
         if (zy_look) {
-            zpanel(L(T_SETTINGS), NULL);
+            zrows_max = 6; zpanel(L(T_SETTINGS), NULL); zrows_max = 99;
             for (int i = 0; i < 6; i++) {
                 zrow(i, i == sel, label[i], i < 4 ? val[i] : "", 0);
                 if (i == 3 && zy_env && icon_tex) {
@@ -1849,6 +1950,37 @@ static void on_crash(int sig) {
     _exit(128 + sig);
 }
 
+/* controllo versione dello store in sottofondo */
+static int icn_reload = 0, refresh_done = 0;
+static FILE *chk_p = NULL;   /* icn_p: scaricamento icone in sottofondo */
+static char chk_new[64] = "";
+static void icn_poll(void) {
+    if (!icn_p) return;
+    struct pollfd pf = {fileno(icn_p), POLLIN | POLLHUP, 0};
+    if (poll(&pf, 1, 0) <= 0) return;
+    char line[64];
+    if (fgets(line, sizeof line, icn_p)) {   /* una riga alla volta, senza bloccare: CHANGED = catalogo nuovo dalla rete */
+        if (!strncmp(line, "CHANGED", 7)) icn_reload = 1;
+        if (!strncmp(line, "CHANGED", 7) || !strncmp(line, "SAME", 4) || !strncmp(line, "FAILED", 6)) refresh_done = 1;
+        return;
+    }
+    pclose(icn_p);
+    icn_p = NULL;
+    for (int i = 0; i < napp; i++) if (!apps[i].tex) apps[i].tex_tried = 0;   /* icone arrivate: riprova a caricarle */
+}
+static void chk_poll(void) {
+    if (!chk_p) return;
+    struct pollfd pf = {fileno(chk_p), POLLIN, 0};
+    if (poll(&pf, 1, 0) <= 0) return;
+    char line[200];
+    if (fgets(line, sizeof line, chk_p)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "OK:NEW ", 7)) snprintf(chk_new, sizeof chk_new, "%s", line + 7);
+    }
+    pclose(chk_p);
+    chk_p = NULL;
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     signal(SIGSEGV, on_crash); signal(SIGBUS, on_crash); signal(SIGFPE, on_crash); signal(SIGABRT, on_crash); signal(SIGILL, on_crash);
@@ -1861,6 +1993,15 @@ int main(int argc, char **argv) {
         snprintf(client, sizeof client, "%s/r36s-store.py", dirname(self));
     }
 
+    if (!getenv("R36S_UI_SHOT") && !getenv("R36S_UI_KEYS")) {
+        /* subito, prima ancora della grafica: un processo scarica il catalogo nuovo (poi le icone mancanti) e un altro controlla la versione dello store,
+         * mentre qui si prepara lo schermo. Quando arriva la lista il catalogo e' gia' aggiornato (se la rete risponde) */
+        char cmd[2 * PATH_MAX + 200];
+        snprintf(cmd, sizeof cmd, "python3 '%s' store-check 2>/dev/null", client);
+        chk_p = popen(cmd, "r");
+        snprintf(cmd, sizeof cmd, "python3 '%s' refresh 2>/dev/null; R36S_QUICK=1 python3 '%s' icons 2>/dev/null", client, client);
+        icn_p = popen(cmd, "r");
+    }
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 3;
@@ -1874,7 +2015,10 @@ int main(int argc, char **argv) {
     if (shot) {
         /* prova senza schermo: renderer software che disegna su una superficie (la lettura dei pixel dal
          * renderer della SDL della console va in crash). */
-        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        int pw = 640, ph = 480;
+        if (getenv("R36S_UI_PANEL")) sscanf(getenv("R36S_UI_PANEL"), "%dx%d", &pw, &ph);   /* prova: schermo di un'altra misura */
+        phys_w = pw; phys_h = ph;
+        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, pw, ph, 32, SDL_PIXELFORMAT_ARGB8888);
         ren = shot_surf ? SDL_CreateSoftwareRenderer(shot_surf) : NULL;
         if (!ren) return 3;
     } else {
@@ -1882,7 +2026,7 @@ int main(int argc, char **argv) {
 #ifndef __APPLE__
         wf = SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
-        win = SDL_CreateWindow(STORE_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, wf);
+        win = SDL_CreateWindow(STORE_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, wf);
         if (!win) {
             fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
             return 3;
@@ -1891,7 +2035,10 @@ int main(int argc, char **argv) {
         if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
         if (!ren) return 3;
     }
-    SDL_RenderSetLogicalSize(ren, W, H);
+    if (!shot) SDL_GetRendererOutputSize(ren, &phys_w, &phys_h);
+    canvas_for(phys_w, phys_h);
+    canvas_apply();
+    fprintf(stderr, "schermo %dx%d, tela nativa %dx%d\n", phys_w, phys_h, LW, LH);
     SDL_ShowCursor(SDL_DISABLE);
 
     f_small = open_font(12);
@@ -1916,6 +2063,48 @@ int main(int argc, char **argv) {
             return 0;
         }
     }
+    {   /* R36S_UI_POPUP="Titolo|Testo": una finestra nello stile nativo di ZyperOS per 5 s (le app di terzi la usano per avvisare), poi esce */
+        const char *pp = getenv("R36S_UI_POPUP");
+        if (pp && *pp) {
+            char buf[400];
+            snprintf(buf, sizeof buf, "%s", pp);
+            char *bar = strchr(buf, '|');
+            const char *title = buf, *txt = "";
+            const char *hint = NULL;
+            if (bar) { *bar = 0; txt = bar + 1; char *b2 = strchr((char *)txt, '|'); if (b2) { *b2 = 0; hint = b2 + 1; } }
+            apply_look(0);
+            {   /* come la finestra di sistema: chiaro o scuro, accent, tono dello sfondo (3 per tema) e angoli scelti in ZyperOS (R36S_* da zy_look.py) */
+                static const unsigned GL[3] = {0xe6e4da, 0xe3e3e1, 0xdde2e7}, GD[3] = {0x111310, 0x0e1526, 0x1e2120};
+                const char *e = getenv("R36S_THEME_DEFAULT"), *tn = getenv("R36S_TONE"), *cn = getenv("R36S_CORNERS");
+                int dark = e && atoi(e) == 1, tone = tn ? atoi(tn) - 1 : 0;
+                if (tone < 0 || tone > 2) tone = 0;
+                apply_theme(dark ? 1 : 2);   /* 2 = chiaro con l'accent del sistema; 1 = scuro (l'accent lo mettiamo noi sotto) */
+                SDL_Color acc = accent;
+                unsigned g = dark ? GD[tone] : GL[tone], g0 = dark ? GD[0] : GL[0];
+                int d[3] = {(int)((g >> 16) & 255) - (int)((g0 >> 16) & 255), (int)((g >> 8) & 255) - (int)((g0 >> 8) & 255), (int)(g & 255) - (int)(g0 & 255)};
+                #define SH(c, k) RGB(((c).r + (int)(d[0] * (k)) < 0 ? 0 : (c).r + (int)(d[0] * (k)) > 255 ? 255 : (c).r + (int)(d[0] * (k))), \
+                                     ((c).g + (int)(d[1] * (k)) < 0 ? 0 : (c).g + (int)(d[1] * (k)) > 255 ? 255 : (c).g + (int)(d[1] * (k))), \
+                                     ((c).b + (int)(d[2] * (k)) < 0 ? 0 : (c).b + (int)(d[2] * (k)) > 255 ? 255 : (c).b + (int)(d[2] * (k))))
+                Z_BG = ZHEX(g); Z_PANEL = SH(Z_PANEL, 0.7f); Z_LINE = SH(Z_LINE, 1); Z_BADGE = SH(Z_BADGE, 1);
+                Z_PILL = acc;
+                zp_square = cn && !strcmp(cn, "square"); zp_accent = 1;
+            }
+            Uint32 t0 = SDL_GetTicks();
+            do {
+                SDL_PumpEvents();
+                set_color(Z_BG);
+                SDL_RenderClear(ren);
+                zy_popup(title, hint ? 300 : 210);
+                int ph = hint ? 300 : 210, y0 = (H - ph) / 2;
+                zwrap(zf_meta, txt, W / 2, y0 + (hint ? 100 : 92), 420, 3, 28, Z_SUB, 1);
+                if (hint) zwrap(zf_small, hint, W / 2, y0 + ph - 100, 420, 4, 22, Z_SUB, 1);   /* il consiglio sta in basso, piu' piccolo */
+                SDL_RenderPresent(ren);
+                if (shot) { SDL_SaveBMP(shot_surf, shot); return 0; }
+                SDL_Delay(100);
+            } while (SDL_GetTicks() - t0 < 5000);
+            return 0;
+        }
+    }
     {   /* versione dello store (file accanto al client) */
         char vp[PATH_MAX + 32];
         snprintf(vp, sizeof vp, "%s", client);
@@ -1928,14 +2117,24 @@ int main(int argc, char **argv) {
         }
     }
     Uint32 t_splash = SDL_GetTicks();
-    splash(L(T_LOADING));
+    splash_bar = 1;
+    g_startmsg = L(T_LOADING);   /* come prima: "Carico il catalogo..." per tutto l'avvio */
+    splash(g_startmsg);
+    while (icn_p && !refresh_done && SDL_GetTicks() - t_splash < 3000) {   /* il catalogo si sta scaricando (di solito meno di 1 s): si aspetta, al massimo 3 s, con la barra viva */
+        SDL_PumpEvents();
+        icn_poll();
+        splash(g_startmsg);
+        SDL_Delay(50);
+    }
     load_apps();
+    icn_reload = 0;   /* se e' arrivato prima della lista, la lista lo usa gia' */
+    if (getenv("R36S_UI_SHOT") || getenv("R36S_UI_KEYS")) splash_bar = 0;   /* altrimenti la barra resta fino alla fine dei controlli di avvio (si spegne dopo 'ports') */
     if (!getenv("R36S_UI_SHOT") && !getenv("R36S_UI_KEYS")) {
         /* con KMS a doppio buffer un solo frame puo' non arrivare a video (e il buffer dopo il flip e' indefinito):
          * si ridisegna il logo intero ogni 60 ms fino a 1,6 s */
         while (SDL_GetTicks() - t_splash < 1600) {
             SDL_PumpEvents();
-            splash(L(T_LOADING));
+            splash(g_startmsg);
             SDL_Delay(60);
         }
     }
@@ -1947,12 +2146,14 @@ int main(int argc, char **argv) {
     if ((e = getenv("R36S_UI_SCROLL"))) st.dscroll = atoi(e);   /* prova: riga da cui parte la descrizione nel dettaglio (999 = in fondo) */
     clamp(&st);
 
+    if (shot && getenv("R36S_UI_SYNC")) icn_p = popen("sleep 3", "r");   /* prova: mostra l'indicatore di aggiornamento */
     if (shot) { /* prova: una schermata su file e basta */
         const char *open_ = getenv("R36S_UI_OPEN");
         once = open_ != NULL;
         if (getenv("R36S_UI_SPLASH")) splash(getenv("R36S_UI_SPLASH")[0] == '2' ? L(T_BYE) : L(T_LOADING));
         else if (open_ && !strcmp(open_, "settings")) settings(&st);
         else if (open_ && !strcmp(open_, "about")) about(&st);
+        else if (open_ && !strcmp(open_, "updall")) { update_all(&st); }
         else if (open_ && !strcmp(open_, "confirm")) { zm_title = L(T_INSTALL); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_sel = getenv("R36S_UI_SEL") ? atoi(getenv("R36S_UI_SEL")) : 1; zm_kind = 1; draw_screen(&st); draw_modal("Install OpenHomeNX?", L(T_IN_PORTS)); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "confirm-remove")) { zm_title = L(T_REMOVE); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_lose = 1; zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Remove OpenHomeNX?", L(T_FILES_DEL)); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "progress")) { g_st = &st; g_cancel_hint = getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) < CANCEL_UNTIL : 1; draw_progress(getenv("R36S_UI_TITLE") ? getenv("R36S_UI_TITLE") : L(T_INSTALLING), getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) : 45, getenv("R36S_UI_TEXT") ? getenv("R36S_UI_TEXT") : "Toolbox"); }
@@ -1983,18 +2184,13 @@ int main(int argc, char **argv) {
     }
     crash_stage = 2;
     if (!getenv("R36S_UI_KEYS")) {
-        char o[200] = "", m[128];
-        /* nuova versione dello store? (controllo veloce, 3 s al massimo) */
-        if (run_client("store-check", o, sizeof o, "") == 0 && !strncmp(o, "OK:NEW ", 7)) {
-            snprintf(m, sizeof m, L(T_Q_NEWSTORE1), o + 7);
-            if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
-                store_update(&st);
-                exit(changed ? 77 : 0);
-            }
-        }
+        char o[200] = "";
         /* prima volta: mettere lo store anche in Ports? */
         o[0] = 0;
-        if (run_client("ports", o, sizeof o, "") == 0 && !strncmp(o, "OK:ask", 6)) {
+        splash_bar = 1;   /* controllo locale, veloce: la barra resta viva */
+        int pr = run_client("ports", o, sizeof o, "");
+        splash_bar = 0;
+        if (pr == 0 && !strncmp(o, "OK:ask", 6)) {
             if (confirm(&st, L(T_Q_PORTS1), L(T_Q_PORTS2))) set_ports(1);
             else run_client("ports no", o, sizeof o, "");
         }
@@ -2004,7 +2200,40 @@ int main(int argc, char **argv) {
         draw_screen(&st);
         present();
         SDL_Event ev;
-        if (!SDL_WaitEvent(&ev)) break;
+        icn_poll();
+        if (icn_reload && st.focus == 0) {   /* catalogo aggiornato in sottofondo: rilegge la lista tenendo la stessa app selezionata */
+            icn_reload = 0;
+            char keep[64] = "";
+            if (st.sel >= 0 && st.sel < napp) snprintf(keep, sizeof keep, "%s", apps[st.sel].id);
+            load_apps();
+            for (int i = 0; keep[0] && i < napp; i++) if (!strcmp(apps[i].id, keep)) st.sel = i;
+            clamp(&st);
+            for (int i = 0; i < napp; i++) apps[i].tex_tried = 0;
+            continue;
+        }
+        if (chk_p || icn_p) {
+            chk_poll();
+            if (chk_new[0] && st.focus == 0) {   /* risposta arrivata: la domanda solo a lista libera (non nel dettaglio) */
+                char m[128];
+                snprintf(m, sizeof m, L(T_Q_NEWSTORE1), chk_new);
+                chk_new[0] = 0;
+                if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
+                    store_update(&st);
+                    exit(changed ? 77 : 0);
+                }
+                continue;
+            }
+            if (!SDL_WaitEventTimeout(&ev, 250)) continue;
+        } else if (chk_new[0] && st.focus == 0) {
+            char m[128];
+            snprintf(m, sizeof m, L(T_Q_NEWSTORE1), chk_new);
+            chk_new[0] = 0;
+            if (confirm(&st, m, L(T_Q_NEWSTORE2))) {
+                store_update(&st);
+                exit(changed ? 77 : 0);
+            }
+            continue;
+        } else if (!SDL_WaitEvent(&ev)) break;
         do {
             if (ev.type == SDL_QUIT) {
                 run = 0;

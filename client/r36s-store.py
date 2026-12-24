@@ -118,14 +118,15 @@ def catalog():
     if not os.environ.get("R36S_INDEX"):
         tries += [(cached, "cache"), (LOCAL, "built-in")]
         try:   # una copia scaricata da meno di 5 minuti basta: la UI chiede la lista a ogni cambio di lingua o di app
-            if time.time() - os.path.getmtime(cached) < 300 and os.path.getsize(cached) > 0 and not os.environ.get("R36S_FRESH"):
+            # R36S_QUICK (la grafica): la copia in cache va bene a qualsiasi eta', la lista parte subito e il comando 'refresh' la aggiorna dopo
+            if os.path.getsize(cached) > 0 and not os.environ.get("R36S_FRESH") and (os.environ.get("R36S_QUICK") or time.time() - os.path.getmtime(cached) < 300):
                 tries.insert(0, (cached, "online"))
         except OSError:
             pass
     err = None
     for src, kind in tries:
         try:
-            raw = get(src, timeout=6)
+            raw = get(src, timeout=2.5 if src.startswith("http") else 6)   # corto: urllib prova uno ad uno gli indirizzi di GitHub e uno che non risponde costerebbe tutto il timeout
             data = json.loads(raw)
             if kind == "online" and src.startswith("http"):
                 open(cached, "wb").write(raw)  # per quando la rete manca
@@ -554,8 +555,8 @@ def menu():
         st = load_state()
 
 
-def icon_path(app):
-    """Percorso locale dell'icona del catalogo (icon_url): file locale oppure scaricata in cache."""
+def icon_path(app, download=True):
+    """Percorso locale dell'icona del catalogo (icon_url): file locale oppure scaricata in cache (download=False: solo il percorso, il file puo' non esserci ancora)."""
     u = app.get("icon_url")
     if not u:
         return None
@@ -563,8 +564,8 @@ def icon_path(app):
         full = resolve(u)
         if full.startswith(("http://", "https://")):
             dest = os.path.join(cache_dir(), f"{app['id']}-{app['version']}-{app.get('icon_sha', '')}.png")  # versione + impronta: icona nuova = nuovo file, anche con la stessa versione
-            if not os.path.exists(dest):
-                open(dest, "wb").write(get(full, timeout=8))
+            if download and not os.path.exists(dest):
+                open(dest, "wb").write(get(full, timeout=3))
             return dest
         return full if os.path.exists(full) else None
     except Exception:
@@ -647,7 +648,7 @@ def store_check():
     """Controllo veloce all'avvio: c'e' uno store piu' nuovo? (OK:NEW <versione> | OK:UPTODATE | OK:NONE se offline)"""
     try:
         url = os.environ.get("R36S_STORE_JSON") or ONLINE + "/store.json"
-        info = json.loads(get(url, timeout=3))
+        info = json.loads(get(url, timeout=2.5))
         print("OK:NEW " + info["version"] if vkey(info["version"]) > vkey(STORE_VERSION) else "OK:UPTODATE " + STORE_VERSION)
     except Exception:
         print("OK:NONE")
@@ -690,11 +691,13 @@ def list_tsv():
     """Come list-json ma una riga per app, campi separati da TAB (per la UI in C, senza parser JSON)."""
     cat, st = catalog(), load_state()
     clean = lambda x: " ".join(str(x if x is not None else "").split())
-    for a in cat.values():
+    apps = list(cat.values())
+    icons = {a["id"]: icon_path(a, False) for a in apps}   # le icone non si scaricano qui: la lista parte subito, le scarica il comando 'icons' dopo
+    for a in apps:
         v = installed_version(a, st)
         status = "new" if v is None else ("update" if vkey(v) < vkey(a["version"]) else "installed")
         print("\t".join(clean(x) for x in (a["id"], a["name"], a["version"], v or "", status, a["author"],
-                                           a["type"], "1" if a["id"] in st else "0", icon_path(a) or "",
+                                           a["type"], "1" if a["id"] in st else "0", icons[a["id"]] or "",
                                            desc(a), a.get("license", ""), where(a),
                                            launch_path(a) if a["id"] in st else "",
                                            "" if a.get("downloads") is None else str(a["downloads"]),
@@ -723,6 +726,27 @@ if __name__ == "__main__":
         print(SOURCE_KIND)
     elif a[0] == "list-tsv":
         list_tsv()
+    elif a[0] == "refresh":   # scarica l'indice e lo mette in cache; scrive CHANGED se e' diverso da quello che la lista sta usando
+        cached = os.path.join(cache_dir(), "index.json")
+        try:
+            old = open(cached, "rb").read()
+        except OSError:
+            old = b""
+        try:
+            raw = get(INDEX, timeout=2.5)
+            json.loads(raw)
+            if raw != old:
+                open(cached, "wb").write(raw)
+                open(os.path.join(cache_dir(), "source.txt"), "w").write("online\n")
+                print("CHANGED", flush=True)
+            else:
+                print("SAME", flush=True)
+        except Exception:
+            print("FAILED", flush=True)
+    elif a[0] == "icons":   # scarica le icone mancanti del catalogo, 3 alla volta (la grafica lo lancia dopo aver mostrato la lista)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=3) as ex:
+            list(ex.map(icon_path, list(catalog().values())))
     elif a[0] == "list-json":
         list_json()
     elif a[0] == "store-check":
