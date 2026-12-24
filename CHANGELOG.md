@@ -23,6 +23,9 @@
 - **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
 - Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
 
+## Store 1.5.2
+- **Tasti sulle console senza mappa** (TrimUI Brick, Brick Pro, Smart Pro, Smart Pro S, Pixel 2): se PortMaster non da' una mappa SDL per il pad, lo store usa quella che ZyperOS stesso documenta (A b0, B b1, X b2, Y b3, spalle b4/b5, L2/R2 b6/b7, Select b8, Start b9, croce fatta di tasti). Prima il pad poteva restare senza mappa e lo store senza tasti. Le altre console non cambiano.
+
 ## Store 1.5.1
 - **DavMP3 su ZyperOS**: lo store lo installa gia' pronto per ZyperOS (versione 1.1.1). Lo script originale dell'autore resta intatto in `davmp3/DavMP3.orig.sh` e al suo posto si mette un launcher dello store che a ogni avvio lo adatta (tasti dalla console, musica sulla SD, audio, Minimize con la musica che continua anche durante i giochi) e al Minimize mostra un avviso nello stile di sistema. Si rifa a ogni aggiornamento e sparisce con la rimozione; su dArkOS non cambia niente. Nei manifest: `zyperos_wrapper` e `zyperos_wrapper_orig`.
 - DavMP3 torna a essere segnato come provato su ZyperOS; l'aggiornamento automatico cerca il nuovo nome del file (`davmp3-arm64-ports-build.zip`).
