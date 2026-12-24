@@ -1155,8 +1155,9 @@ static void zy_screen(State *st) {
 }
 
 /* finestra sopra la pagina (conferme, messaggi): scrim (28 % chiaro, 47 % scuro) e un pannello centrato */
+static int zp_square = 0, zp_accent = 0;   /* angoli vivi (look.corners = square di ZyperOS) nel popup di sistema */
 static void zy_popup(const char *title, int h) {
-    int w = 480, x = (W - w) / 2, y = (H - h) / 2, rad = ZU(28), fr = ZU(3);
+    int w = 480, x = (W - w) / 2, y = (H - h) / 2, rad = zp_square ? 4 : ZU(28), fr = ZU(3);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColor(ren, 0, 0, 0, z_dark ? 120 : 71);
     SDL_Rect all = {0, 0, W, H};
@@ -1169,7 +1170,7 @@ static void zy_popup(const char *title, int h) {
         snprintf(t, sizeof t, "%s", title);
         fit(zf_head, t, w - 80);
         ztext(zf_head, t, W / 2, y + 40, Z_SOFT, 1);
-        fill(x + 36, y + 66, w - 72, 2, Z_LINE);
+        fill(x + 36, y + 65, w - 72, zp_accent ? 4 : 2, zp_accent ? Z_PILL : Z_LINE);
     }
 }
 
@@ -2059,6 +2060,48 @@ int main(int argc, char **argv) {
         if (nt && *nt) {
             Uint32 t0 = SDL_GetTicks();
             while (SDL_GetTicks() - t0 < 5000) { SDL_PumpEvents(); splash(nt); SDL_Delay(100); }
+            return 0;
+        }
+    }
+    {   /* R36S_UI_POPUP="Titolo|Testo": una finestra nello stile nativo di ZyperOS per 5 s (le app di terzi la usano per avvisare), poi esce */
+        const char *pp = getenv("R36S_UI_POPUP");
+        if (pp && *pp) {
+            char buf[400];
+            snprintf(buf, sizeof buf, "%s", pp);
+            char *bar = strchr(buf, '|');
+            const char *title = buf, *txt = "";
+            const char *hint = NULL;
+            if (bar) { *bar = 0; txt = bar + 1; char *b2 = strchr((char *)txt, '|'); if (b2) { *b2 = 0; hint = b2 + 1; } }
+            apply_look(0);
+            {   /* come la finestra di sistema: chiaro o scuro, accent, tono dello sfondo (3 per tema) e angoli scelti in ZyperOS (R36S_* da zy_look.py) */
+                static const unsigned GL[3] = {0xe6e4da, 0xe3e3e1, 0xdde2e7}, GD[3] = {0x111310, 0x0e1526, 0x1e2120};
+                const char *e = getenv("R36S_THEME_DEFAULT"), *tn = getenv("R36S_TONE"), *cn = getenv("R36S_CORNERS");
+                int dark = e && atoi(e) == 1, tone = tn ? atoi(tn) - 1 : 0;
+                if (tone < 0 || tone > 2) tone = 0;
+                apply_theme(dark ? 1 : 2);   /* 2 = chiaro con l'accent del sistema; 1 = scuro (l'accent lo mettiamo noi sotto) */
+                SDL_Color acc = accent;
+                unsigned g = dark ? GD[tone] : GL[tone], g0 = dark ? GD[0] : GL[0];
+                int d[3] = {(int)((g >> 16) & 255) - (int)((g0 >> 16) & 255), (int)((g >> 8) & 255) - (int)((g0 >> 8) & 255), (int)(g & 255) - (int)(g0 & 255)};
+                #define SH(c, k) RGB(((c).r + (int)(d[0] * (k)) < 0 ? 0 : (c).r + (int)(d[0] * (k)) > 255 ? 255 : (c).r + (int)(d[0] * (k))), \
+                                     ((c).g + (int)(d[1] * (k)) < 0 ? 0 : (c).g + (int)(d[1] * (k)) > 255 ? 255 : (c).g + (int)(d[1] * (k))), \
+                                     ((c).b + (int)(d[2] * (k)) < 0 ? 0 : (c).b + (int)(d[2] * (k)) > 255 ? 255 : (c).b + (int)(d[2] * (k))))
+                Z_BG = ZHEX(g); Z_PANEL = SH(Z_PANEL, 0.7f); Z_LINE = SH(Z_LINE, 1); Z_BADGE = SH(Z_BADGE, 1);
+                Z_PILL = acc;
+                zp_square = cn && !strcmp(cn, "square"); zp_accent = 1;
+            }
+            Uint32 t0 = SDL_GetTicks();
+            do {
+                SDL_PumpEvents();
+                set_color(Z_BG);
+                SDL_RenderClear(ren);
+                zy_popup(title, hint ? 300 : 210);
+                int ph = hint ? 300 : 210, y0 = (H - ph) / 2;
+                zwrap(zf_meta, txt, W / 2, y0 + (hint ? 100 : 92), 420, 3, 28, Z_SUB, 1);
+                if (hint) zwrap(zf_small, hint, W / 2, y0 + ph - 100, 420, 4, 22, Z_SUB, 1);   /* il consiglio sta in basso, piu' piccolo */
+                SDL_RenderPresent(ren);
+                if (shot) { SDL_SaveBMP(shot_surf, shot); return 0; }
+                SDL_Delay(100);
+            } while (SDL_GetTicks() - t0 < 5000);
             return 0;
         }
     }
