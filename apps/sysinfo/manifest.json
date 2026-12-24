@@ -1,7 +1,7 @@
 {
   "id": "sysinfo",
   "name": "System Info++",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Live CPU (per core), frequency, temperature, RAM, disks, battery, network, OS version and build. On ZyperOS: a graphical window with ZyperOS version, updates, board, Wi-Fi chip and Bluetooth. Close with A or B.",
   "description_it": "CPU per core, frequenza, temperatura, RAM, dischi, batteria, rete, versione del sistema e build, in tempo reale. Su ZyperOS: finestra grafica con versione di ZyperOS, aggiornamenti, board, chip Wi-Fi e Bluetooth. Si chiude con A o B.",
   "author": "JostenSyon",
@@ -9,8 +9,8 @@
   "launcher": "System Info++.sh",
   "icon": "sysinfo/icon.png",
   "version_file": "sysinfo/version.txt",
-  "url": "https://github.com/JostenSyon/r36s-store/releases/download/sysinfo-v1.2.1/sysinfo-1.2.1.zip",
-  "sha256": "7a9cb0e29ecd8164c46e6f7b777b14689ee06342b1140b7bd1381faddfbbdc6b",
+  "url": "https://github.com/JostenSyon/r36s-store/releases/download/sysinfo-v1.2.2/sysinfo-1.2.2.zip",
+  "sha256": "d5b5875181d95505c78b22df1c036d6f1af06497fadbc9830c34ab98e4c44325",
   "license": "MIT",
   "source": "https://github.com/JostenSyon/r36s-store",
   "tested": [
