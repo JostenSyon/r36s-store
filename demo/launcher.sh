@@ -97,7 +97,7 @@ start_keys() {
   sleep 0.1
   # stessa mappa del sistema (A/B come li ha scelti l'utente) ma con Start su F1, che apre le Impostazioni
   KEYS=/opt/inttools/keys.gptk
-  if sed 's/^start *=.*/start = f1/' "$KEYS" > /tmp/r36s-store-keys.gptk 2>/dev/null && [ -s /tmp/r36s-store-keys.gptk ]; then KEYS=/tmp/r36s-store-keys.gptk; fi
+  if sed -e 's/^start *=.*/start = f1/' -e 's/^x *=.*/x = x/' "$KEYS" > /tmp/r36s-store-keys.gptk 2>/dev/null && [ -s /tmp/r36s-store-keys.gptk ]; then grep -q '^x *=' /tmp/r36s-store-keys.gptk || echo 'x = x' >> /tmp/r36s-store-keys.gptk; KEYS=/tmp/r36s-store-keys.gptk; fi   # X = Aggiorna tutto
   /opt/inttools/gptokeyb -1 "R36S Store.sh" -c "$KEYS" > /dev/null 2>&1 &
   GP=$!
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do

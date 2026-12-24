@@ -9,7 +9,7 @@ mkdir -p build
 # image/ttf: nessun header ne' .pc nel container -> dichiarazioni minime (ui/compat) e link diretto al .so.0, come sulla console
 docker run --rm -v "$PWD":/src "$IMG" sh -c '
   gcc -std=gnu11 -O2 -Wall -Iui/compat -I/usr/include/SDL2 -o build/r36s-store-ui ui/r36s_store_ui.c \
-    -lSDL2 -l:libSDL2_ttf-2.0.so.0 -l:libSDL2_image-2.0.so.0 && strip build/r36s-store-ui && ls -l build/r36s-store-ui'
+    -lSDL2 -l:libSDL2_ttf-2.0.so.0 -l:libSDL2_image-2.0.so.0 -lm && strip build/r36s-store-ui && ls -l build/r36s-store-ui'
 # System Info++ per ZyperOS (src/sysinfo/ui): stesso container
 docker run --rm -v "$PWD":/src "$IMG" sh -c '
   gcc -std=gnu11 -O2 -Wall -Iui -Iui/compat -I/usr/include/SDL2 -o build/sysinfo-ui src/sysinfo/ui/sysinfo-ui.c \

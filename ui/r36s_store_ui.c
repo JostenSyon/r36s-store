@@ -17,6 +17,7 @@
 #include <SDL_image.h>
 #include <stdio.h>
 #include <ctype.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <libgen.h>
@@ -63,6 +64,10 @@ static int changed = 0;
  * nella lista; la scelta e' salvata in <HOME>/.r36s-store-theme. */
 static SDL_Color C_BG, C_CARD, C_BORDER, C_SEL, C_SELB, C_TEXT, C_DIM, C_BAR, C_GOLD, C_GREEN, C_BTN, C_BTNT;
 static int theme = 0;
+static int look = 0, look_round = 0, zy_look = 0;   /* stile: 0 lista ZyperOS nativa, 1 classico squadrato, 2 classico arrotondato (R36S_LOOK=zyperos|square|round); zy_look = stile nativo; look_round = angoli tondi nel classico */
+static void apply_theme(int t);
+static void round_fonts(void);
+static void apply_look(int l) { look = l < 0 || l > 2 ? 1 : l; zy_look = look == 0; look_round = look == 2; round_fonts(); apply_theme(theme); }
 #define RGB(r, g, b) ((SDL_Color){r, g, b, 255})
 
 static SDL_Color accent = {172, 78, 46, 255};   /* accent del tema Cartone: terracotta; su ZyperOS quello scelto nel sistema (R36S_ACCENT=r,g,b) */
@@ -70,6 +75,9 @@ static SDL_Color mixc(SDL_Color a, SDL_Color b, int pct) {   /* pct% di b su a *
     return RGB((a.r * (100 - pct) + b.r * pct) / 100, (a.g * (100 - pct) + b.g * pct) / 100, (a.b * (100 - pct) + b.b * pct) / 100);
 }
 
+static void zy_theme(void);
+static SDL_Color C_EDGE, C_BADGE, C_ONACC;
+static void round_palette(void);
 static void apply_theme(int t) {
     theme = t < 0 || t > 3 ? 1 : t;   /* 0 verde acqua, 1 neon, 2 cartone (accent del sistema), 3 cartone terracotta (solo ZyperOS) */
     if (theme >= 2) {
@@ -89,6 +97,8 @@ static void apply_theme(int t) {
         C_SELB = RGB(64, 208, 255); C_TEXT = RGB(238, 238, 255); C_DIM = RGB(150, 152, 204); C_BAR = RGB(10, 8, 30);
         C_GOLD = RGB(255, 140, 220); C_GREEN = RGB(84, 224, 255); C_BTN = RGB(230, 230, 255); C_BTNT = RGB(16, 12, 42);
     }
+    zy_theme();
+    if (look_round) round_palette();
 }
 
 /* ---------- lingua e impostazioni ---------- */
@@ -100,6 +110,8 @@ enum { T_TAGLINE, T_LOADING, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_A
        T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_THEME_CARD, T_THEME_CARD2, T_HINT_SET,
        T_CHECKING, T_UPTODATE, T_UPDATED, T_ABOUT_VER, T_ABOUT_CAT, T_ABOUT_APPS, T_ABOUT_BUILTIN, T_ABOUT_DESC, T_BYE, T_REFRESHING, T_LAUNCHING, T_SRC_ONLINE, T_SRC_CACHE,
        T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2, T_CANCEL, T_TESTED, T_Q_UNTESTED, T_Q_UNTESTED2, T_BROKEN, T_BROKEN2, T_Q_COMPAT,
+       T_STYLE, T_STYLE_NATIVE, T_STYLE_SQUARE, T_STYLE_ROUND, T_UPDALL, T_Q_UPDALL, T_UPDALL_DESC, T_UPDATING_N, T_UPDALL_OK, T_UPDALL_FAIL,
+       T_R_ACTION, T_R_CONFIRM, T_K_SCROLL, T_K_DETAILS, T_K_EXIT, T_K_BACK, T_K_SELECT, T_K_CHANGE, T_K_CANCEL, T_K_OK,
        T_COUNT };
 
 static const char *STR[T_COUNT][2] = {
@@ -155,7 +167,7 @@ static const char *STR[T_COUNT][2] = {
     [T_ABOUT] = {"About", "Informazioni"},
     [T_THEME_TEAL] = {"Teal", "Verde acqua"},
     [T_THEME_NEON] = {"Neon", "Neon"},
-    [T_THEME_CARD] = {"Cardboard", "Cartone"},
+    [T_THEME_CARD] = {"Accent", "Accent"},
     [T_THEME_CARD2] = {"Cardboard terracotta", "Cartone terracotta"},
     [T_HINT_SET] = {"Up/Down: choose   A or Left/Right: change   B or Start: back", "Su/Giu: scegli   A o Sinistra/Destra: cambia   B o Start: indietro"},
     [T_CHECKING] = {"Checking for updates...", "Cerco aggiornamenti..."},
@@ -178,6 +190,25 @@ static const char *STR[T_COUNT][2] = {
     [T_Q_NEWSTORE1] = {"Store %s is available", "Disponibile lo store %s"},
     [T_Q_NEWSTORE2] = {"Update now?", "Aggiornare ora?"},
     [T_CANCEL] = {"B: cancel", "B: annulla"},
+    [T_STYLE] = {"Style", "Stile"},
+    [T_STYLE_NATIVE] = {"ZyperOS list", "Lista ZyperOS"},
+    [T_STYLE_SQUARE] = {"Classic square", "Classico squadrato"},
+    [T_STYLE_ROUND] = {"Classic rounded", "Classico arrotondato"},
+    [T_UPDALL] = {"Update all", "Aggiorna tutto"},
+    [T_Q_UPDALL] = {"%d apps will be updated", "Si aggiornano %d app"},
+    [T_UPDALL_DESC] = {"Updates every app that has a new version: %s.", "Aggiorna ogni app che ha una nuova versione: %s."},
+    [T_UPDATING_N] = {"Updating %d of %d", "Aggiorno %d di %d"},
+    [T_UPDALL_OK] = {"%d apps updated", "%d app aggiornate"},
+    [T_UPDALL_FAIL] = {"%d did not update", "%d non aggiornate"},
+    [T_R_ACTION] = {"Action", "Azione"}, [T_R_CONFIRM] = {"Confirm", "Conferma"},
+    [T_K_SCROLL] = {"Scroll", "Scorri"},
+    [T_K_DETAILS] = {"Details", "Dettagli"},
+    [T_K_EXIT] = {"Exit", "Esci"},
+    [T_K_BACK] = {"Back", "Indietro"},
+    [T_K_SELECT] = {"Select", "Scegli"},
+    [T_K_CHANGE] = {"Change", "Cambia"},
+    [T_K_CANCEL] = {"Cancel", "Annulla"},
+    [T_K_OK] = {"OK", "OK"},
     [T_ABOUT_DESC] = {"The handheld app store. Homebrew and tools in one click.", "Lo store di app per console portatili. Homebrew e strumenti con un click."},
 };
 
@@ -233,7 +264,7 @@ static const char *cfg_file(char *buf, size_t n) {
 /* impostazioni in <HOME>/.r36s-store.cfg: righe lang=en|it e theme=0|1 (lette anche dal client python) */
 static void load_cfg(void) {
     char f[PATH_MAX], line[128];
-    int t = 1, lg = 0, has_theme = 0; /* tema predefinito: neon (su ZyperOS segue il tema del sistema: R36S_THEME_DEFAULT) */
+    int t = 1, lg = 0, has_theme = 0, lk = -1; /* tema predefinito: neon (su ZyperOS segue il tema del sistema: R36S_THEME_DEFAULT) */
     FILE *fp = fopen(cfg_file(f, sizeof f), "r");
     if (fp) {
         while (fgets(line, sizeof line, fp)) {
@@ -242,6 +273,9 @@ static void load_cfg(void) {
             if (!strncmp(line, "theme=1", 7)) { t = 1; has_theme = 1; }
             if (!strncmp(line, "theme=2", 7)) { t = 2; has_theme = 1; }
             if (!strncmp(line, "theme=3", 7)) { t = 3; has_theme = 1; }
+            if (!strncmp(line, "look=native", 11)) lk = 0;
+            if (!strncmp(line, "look=square", 11)) lk = 1;
+            if (!strncmp(line, "look=round", 10)) lk = 2;
             if (!strncmp(line, "icon=bag", 8)) icon_style = 2;
             if (!strncmp(line, "icon=accent", 11)) icon_style = 1;
         }
@@ -253,6 +287,9 @@ static void load_cfg(void) {
     if ((e = getenv("R36S_THEME")) && *e) t = atoi(e);
     if ((e = getenv("R36S_LANG")) && *e) lg = !strcmp(e, "it");
     lang = lg;
+    if ((e = getenv("R36S_LOOK")) && *e) lk = !strcmp(e, "zyperos") || !strcmp(e, "native") ? 0 : !strncmp(e, "round", 5) ? 2 : 1;   /* l'ambiente vince sul file */
+    if (lk < 0) lk = zy_env ? 0 : 1;   /* predefinito: lista nativa su ZyperOS, classico altrove */
+    apply_look(lk);
     apply_theme(t);
 }
 
@@ -260,7 +297,7 @@ static void save_cfg(void) {
     char f[PATH_MAX];
     FILE *fp = fopen(cfg_file(f, sizeof f), "w");
     if (fp) {
-        fprintf(fp, "lang=%s\ntheme=%d\nicon=%s\n", lang ? "it" : "en", theme, ICON_MODE[icon_style]);
+        fprintf(fp, "lang=%s\ntheme=%d\nicon=%s\nlook=%s\n", lang ? "it" : "en", theme, ICON_MODE[icon_style], look == 0 ? "native" : look == 2 ? "round" : "square");
         fclose(fp);
     }
 }
@@ -270,13 +307,17 @@ static void save_cfg(void) {
 
 static void set_color(SDL_Color c) { SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a); }
 
+static void zrr(int x, int y, int w, int h, int rad, SDL_Color c, int a);
+static void zring(int x, int y, int w, int h, int rad, SDL_Color c);
 static void fill(int x, int y, int w, int h, SDL_Color c) {
+    if (look_round && w >= 10 && h >= 10 && w < W) { zrr(x, y, w, h, 8, c, c.a); return; }   /* classico arrotondato (la barra a tutta larghezza resta dritta) */
     SDL_Rect r = {x, y, w, h};
     set_color(c);
     SDL_RenderFillRect(ren, &r);
 }
 
 static void frame(int x, int y, int w, int h, SDL_Color c) {
+    if (look_round && w >= 10 && h >= 10 && w < W) { zring(x, y, w, h, 8, c); return; }
     SDL_Rect r = {x, y, w, h};
     set_color(c);
     SDL_RenderDrawRect(ren, &r);
@@ -422,6 +463,7 @@ static int draw_wrapped(TTF_Font *f, const char *s, int x, int y, int maxw, int 
     return lines;
 }
 
+#define VIS_ROWS (zy_look ? 6 : VISIBLE)
 typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
@@ -499,7 +541,7 @@ static int run_client(const char *args, char *out, size_t outn, const char *titl
 
 /* ---------- dati ---------- */
 
-static void load_apps(void) {
+static void load_apps_raw(void) {
     for (int i = 0; i < napp; i++)
         if (apps[i].tex) SDL_DestroyTexture(apps[i].tex);
     napp = 0;
@@ -545,6 +587,28 @@ static void load_apps(void) {
     pclose(p);
 }
 
+static void fake_states(void) {
+    if (getenv("R36S_UI_FAKE")) {   /* prova: qualche app installata e una aggiornabile, per vedere gli stati */
+        for (int i = 0; i < napp; i++) {
+            if (i % 3 == 1) { snprintf(apps[i].installed, sizeof apps[i].installed, "%s", apps[i].version); snprintf(apps[i].status, sizeof apps[i].status, "ok"); apps[i].removable = 1; snprintf(apps[i].launch, sizeof apps[i].launch, "x"); }
+            if (i % 3 == 2) { snprintf(apps[i].installed, sizeof apps[i].installed, "0.9"); snprintf(apps[i].status, sizeof apps[i].status, "update"); apps[i].removable = 1; }
+            if (i == 0) snprintf(apps[i].tested, sizeof apps[i].tested, "zyperos,darkos");
+            if (i == 3 && napp > 5) snprintf(apps[i].desc, sizeof apps[i].desc, "%s %s", apps[3].desc, apps[5].desc);   /* prova: una descrizione lunga (oltre 300 caratteri) fatta di testi veri */
+        }
+    }
+}
+
+/* app con una nuova versione: se ce n'e' almeno una, il tasto X (nella legenda) le aggiorna tutte */
+static int count_updates(void) {
+    int n = 0;
+    for (int i = 0; i < napp; i++) if (apps[i].installed[0] && !strcmp(apps[i].status, "update")) n++;
+    return n;
+}
+static void load_apps(void) {
+    load_apps_raw();
+    fake_states();
+}
+
 static SDL_Texture *icon_of(App *a) {
     if (!a->tex && !a->tex_tried && a->icon[0]) {
         a->tex_tried = 1;
@@ -561,6 +625,7 @@ static SDL_Texture *icon_of(App *a) {
 
 struct State {
     int sel, top, focus, btn; /* focus: 0 = lista, 1 = pulsanti */
+    int dscroll;              /* aspetto ZyperOS, pagina dettaglio: prima riga visibile della descrizione */
 };
 
 static const char *primary_label(App *a) {
@@ -578,9 +643,120 @@ static int buttons(App *a, int *kinds) {
     return n;
 }
 
+/* ---------- classico arrotondato: la forma dei temi ZyperOS della vecchia build "Test" ----------
+ * Barra in alto con il nome e il badge delle app, pannelli con bordo sottile, righe a pillola nell'accent, scheda con icona
+ * e distintivi "Provata su", pulsanti a pillola, legenda con i tasti tondi; font Lexend piccoli. Colori: Beard / Salt & Pepper
+ * come ZyperOS; Cartone terracotta con lo sfondo di cartone generato. */
+static void r_rrect(int x, int y, int w, int h, int rad, SDL_Color c) { zrr(x, y, w, h, rad, c, 255); }
+static void r_box(int x, int y, int w, int h, int rad, SDL_Color fillc, SDL_Color edge) { r_rrect(x, y, w, h, rad, edge); r_rrect(x + 1, y + 1, w - 2, h - 2, rad > 0 ? rad - 1 : 0, fillc); }
+static int r_text(TTF_Font *f, const char *s, int x, int cy, SDL_Color c, int anchor) {   /* centrato in verticale su cy; anchor 0 sinistra, 1 centro, 2 destra */
+    int w = text_w(f, s), y = cy - TTF_FontHeight(f) / 2;
+    return draw_text(f, s, anchor == 1 ? x - w / 2 : anchor == 2 ? x - w : x, y, c, 0);
+}
+static int r_hint(int x, int cy, const char *key, const char *label) {   /* tasto tondo (pillola per Start) e azione; ritorna la x dopo */
+    int kw = strlen(key) > 1 ? 50 : 22;
+    r_rrect(x, cy - 11, kw, 22, 11, C_BADGE);
+    r_text(f_small, key, x + kw / 2, cy, C_DIM, 1);
+    int w = r_text(f_small, label, x + kw + 8, cy, C_DIM, 0);
+    return x + kw + 8 + w + 22;
+}
+static void round_palette(void) {
+    int dark = theme < 2;
+    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : accent;
+    if (dark) { C_BG = RGB(0x11, 0x13, 0x10); C_CARD = RGB(0x1d, 0x20, 0x1e); C_TEXT = RGB(0xe4, 0xe2, 0xd8); C_DIM = RGB(0x96, 0x99, 0x98); C_EDGE = RGB(0x3a, 0x3e, 0x3c); C_BADGE = RGB(0x30, 0x34, 0x33);
+                C_GOLD = RGB(255, 184, 77); C_GREEN = RGB(120, 214, 140); }
+    else      { C_BG = RGB(0xe6, 0xe4, 0xda); C_CARD = RGB(0xf5, 0xf4, 0xee); C_TEXT = RGB(0x1a, 0x1c, 0x1a); C_DIM = RGB(0x5a, 0x5d, 0x5a); C_EDGE = RGB(0xc9, 0xc7, 0xbc); C_BADGE = RGB(0xd9, 0xd7, 0xcc);
+                C_GOLD = RGB(168, 98, 10); C_GREEN = RGB(36, 122, 66); }
+    if (theme == 3) { C_BG = RGB(208, 174, 126); C_CARD = RGB(252, 249, 242); C_EDGE = RGB(190, 152, 104); C_BADGE = RGB(228, 214, 188); C_TEXT = RGB(52, 40, 30); C_DIM = RGB(98, 76, 50); }
+    C_BORDER = C_EDGE; C_BAR = C_CARD; C_SEL = acc; C_SELB = acc; C_BTN = acc;
+    C_ONACC = (acc.r * 299 + acc.g * 587 + acc.b * 114) / 1000 > 140 ? RGB(0x11, 0x13, 0x10) : RGB(252, 246, 236);
+    C_BTNT = C_ONACC;
+}
+
+/* font piccoli di Lexend (13/15/17/24) come la vecchia build; se Lexend manca, quelli dello store */
+static TTF_Font *d_fonts[4], *rf_fonts[4];
+static void round_fonts_init(void) {
+    d_fonts[0] = f_small; d_fonts[1] = f_norm; d_fonts[2] = f_med; d_fonts[3] = f_big;
+    const char *dirs[] = {NULL, "/mnt/SDCARD/ZyperOS", "/mnt/sdcard/ZyperOS", "/roms/ports/ZyperOS", "."};
+    char d0[PATH_MAX], pm[PATH_MAX + 16], pt[PATH_MAX + 16];
+    const char *fe = getenv("R36S_FONT");
+    if (fe && *fe) { snprintf(d0, sizeof d0, "%s", fe); char *sl = strrchr(d0, '/'); if (sl) { *sl = 0; dirs[0] = d0; } }
+    static const int sz[4] = {13, 15, 17, 24};
+    for (unsigned i = 0; i < sizeof dirs / sizeof *dirs && !rf_fonts[0]; i++) {
+        if (!dirs[i]) continue;
+        snprintf(pm, sizeof pm, "%s/menu.ttf", dirs[i]); snprintf(pt, sizeof pt, "%s/title.ttf", dirs[i]);
+        for (int k = 0; k < 4; k++) rf_fonts[k] = TTF_OpenFont(k >= 2 ? pt : pm, sz[k]);
+        if (!rf_fonts[0] || !rf_fonts[1] || !rf_fonts[2] || !rf_fonts[3]) memset(rf_fonts, 0, sizeof rf_fonts);
+    }
+}
+static void round_fonts(void) {
+    if (!d_fonts[0]) return;   /* prima che main apra i font: si rifa' dopo */
+    TTF_Font **fs = look_round && rf_fonts[0] ? rf_fonts : d_fonts;
+    f_small = fs[0]; f_norm = fs[1]; f_med = fs[2]; f_big = fs[3];
+}
+
+/* sfondo di cartone generato (solo Cartone terracotta): colore di base + rumore a piu' scale, grana fine, qualche fibra */
+static unsigned hash2(int x, int y, unsigned seed) {
+    unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u + seed * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+static float vnoise(float x, float y, unsigned seed) {
+    int xi = (int)floorf(x), yi = (int)floorf(y);
+    float fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    float a = (hash2(xi, yi, seed) & 1023) / 1023.f, b = (hash2(xi + 1, yi, seed) & 1023) / 1023.f;
+    float c = (hash2(xi, yi + 1, seed) & 1023) / 1023.f, d = (hash2(xi + 1, yi + 1, seed) & 1023) / 1023.f;
+    return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
+}
+static SDL_Texture *cardboard_tex(SDL_Color base) {
+    SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+    if (!su) return NULL;
+    Uint32 *px = su->pixels;
+    int pitch = su->pitch / 4;
+    for (int y = 0; y < H; y++)
+        for (int x = 0; x < W; x++) {
+            float n = (vnoise(x / 40.f, y / 40.f, 1) - .5f) * 14 + (vnoise(x / 12.f, y / 12.f, 2) - .5f) * 9 + (vnoise(x / 4.f, y / 4.f, 3) - .5f) * 7;
+            n += ((int)(hash2(x, y, 4) & 255) - 128) / 128.f * 5;
+            int r = base.r + (int)n, g = base.g + (int)(n * .95f), b = base.b + (int)(n * .85f);
+            px[y * pitch + x] = 0xff000000u | (Uint32)((r < 0 ? 0 : r > 255 ? 255 : r) << 16) | (Uint32)((g < 0 ? 0 : g > 255 ? 255 : g) << 8) | (Uint32)(b < 0 ? 0 : b > 255 ? 255 : b);
+        }
+    for (int i = 0; i < 900; i++) {
+        int x = hash2(i, 0, 6) % W, y = hash2(i, 1, 6) % H, len = 2 + hash2(i, 2, 6) % 5, horiz = hash2(i, 3, 6) & 1, d = (hash2(i, 4, 6) & 1) ? -14 : 9;
+        for (int k = 0; k < len; k++) {
+            int xx = x + (horiz ? k : 0), yy = y + (horiz ? 0 : k);
+            if (xx >= W || yy >= H) break;
+            Uint32 c = px[yy * pitch + xx];
+            int r = ((c >> 16) & 255) + d, g = ((c >> 8) & 255) + d, bl = (c & 255) + d;
+            px[yy * pitch + xx] = 0xff000000u | (Uint32)((r < 0 ? 0 : r > 255 ? 255 : r) << 16) | (Uint32)((g < 0 ? 0 : g > 255 ? 255 : g) << 8) | (Uint32)(bl < 0 ? 0 : bl > 255 ? 255 : bl);
+        }
+    }
+    SDL_Texture *t = SDL_CreateTextureFromSurface(ren, su);
+    SDL_FreeSurface(su);
+    return t;
+}
+static void r_background(void) {
+    static SDL_Texture *bg = NULL;
+    static int bgkey = -1;
+    int key = look_round && theme == 3 ? 1 : 0;
+    if (key != bgkey) {
+        if (bg) { SDL_DestroyTexture(bg); bg = NULL; }
+        if (key) bg = cardboard_tex(C_BG);
+        bgkey = key;
+    }
+    if (bg) SDL_RenderCopy(ren, bg, NULL, NULL);
+    else { set_color(C_BG); SDL_RenderClear(ren); }
+}
+
 static int primary_index(App *a) { return a->launch[0] ? 1 : 0; }
 
 static void draw_button(int x, int y, int w, const char *label, int primary, int focused) {
+    if (look_round) {
+        if (focused) r_rrect(x - 2, y - 2, w + 4, 34, 17, C_TEXT);
+        r_rrect(x, y, w, 30, 15, primary ? C_BTN : C_BADGE);
+        r_text(f_norm, label, x + w / 2, y + 15, primary ? C_BTNT : C_TEXT, 1);
+        return;
+    }
     SDL_Color bg = primary ? C_BTN : C_CARD;
     fill(x, y, w, 30, bg);
     frame(x, y, w, 30, focused ? C_GOLD : C_SELB);
@@ -589,7 +765,542 @@ static void draw_button(int x, int y, int w, const char *label, int primary, int
     draw_text(f_norm, label, x + (w - tw) / 2, y + 6, primary ? C_BTNT : C_TEXT, 0);
 }
 
+/* ---------- aspetto ZyperOS nativo (R36S_LOOK=zyperos) ----------
+ * Stesse forme e colori della Toolbox (che segue la ZyperOS nativa): pannello crema (chiaro) o scuro con bordo arrotondato,
+ * titolo al centro, filetti, righe da 45 px con il riquadro nell'accent, legenda dei tasti con glifi, barra nell'accent.
+ * Temi dello store: Cartone e Cartone terracotta = chiaro; Verde acqua e Neon = scuro. La lingua resta quella dello store. */
+static int z_dark = 0;
+static TTF_Font *zf_title, *zf_head, *zf_row, *zf_meta, *zf_small, *zf_tiny;   /* title 38 SemiBold, label 34 (zf_head), menu 31, meta 23, support 18, chrome 15: i ruoli nativi a 640x480 */
+static SDL_Color Z_BG, Z_PANEL, Z_TEXT, Z_SUB, Z_SOFT, Z_LINE, Z_BADGE, Z_PILL, Z_PILLT, Z_OK, Z_WARN, Z_TRACK, Z_INK, Z_UPD;   /* Z_UPD: arancione dell'aggiornamento disponibile */
+#define ZU(n) ((int)((n) * 0.625f + 0.5f))   /* la tela di ZyperOS e' 1024x768: 640x480 = 0,625 px per unita' */
+#define ZHEX(v) RGB((v) >> 16, ((v) >> 8) & 255, (v) & 255)
+#define ZROWS 6
+static int zrow_h = ZU(72), zp_top = 0;   /* altezza riga e y del pannello: la pagina elenco li stringe per far posto alla descrizione */
+#define ZROW_H zrow_h
+
+static void zy_theme(void) {
+    z_dark = theme < 2;
+    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : accent;
+    if (z_dark) {   /* Salt & Pepper */
+        Z_BG = ZHEX(0x111310); Z_PANEL = ZHEX(0x1d201e); Z_SOFT = ZHEX(0xc3c3ba); Z_TEXT = ZHEX(0xe4e2d8); Z_SUB = ZHEX(0x969998);
+        Z_LINE = ZHEX(0x3a3e3c); Z_BADGE = ZHEX(0x303433); Z_OK = ZHEX(0xbef23c); Z_WARN = ZHEX(0xe0705a); Z_TRACK = ZHEX(0x3f4341); Z_INK = ZHEX(0xbef23c); Z_UPD = RGB(255, 150, 40);   /* accent-ink e warning nativi */
+    } else {        /* Beard */
+        Z_BG = ZHEX(0xe6e4da); Z_PANEL = ZHEX(0xf5f4ee); Z_SOFT = ZHEX(0x3d403e); Z_TEXT = ZHEX(0x1a1c1a); Z_SUB = ZHEX(0x5a5d5a);
+        Z_LINE = ZHEX(0xc9c7bc); Z_BADGE = ZHEX(0xd9d7cc); Z_OK = ZHEX(0x476b00); Z_WARN = ZHEX(0xb23f28); Z_TRACK = ZHEX(0xcfcdc2); Z_INK = ZHEX(0x476b00); Z_UPD = RGB(224, 110, 0);
+    }
+    Z_PILL = acc;
+    Z_PILLT = (acc.r * 299 + acc.g * 587 + acc.b * 114) / 1000 > 140 ? ZHEX(0x111310) : ZHEX(0xf5f4ee);
+}
+
+/* font di ZyperOS (title.ttf = Lexend SemiBold, menu.ttf = Lexend Regular): accanto a R36S_FONT o nella cartella di sistema; se mancano, quelli dello store */
+static TTF_Font *open_font(int size);
+static void zy_fonts(void) {
+    const char *dirs[] = {NULL, "/mnt/SDCARD/ZyperOS", "/mnt/sdcard/ZyperOS", "/roms/ports/ZyperOS", "."};
+    char d0[PATH_MAX], p[PATH_MAX + 16];
+    const char *fe = getenv("R36S_FONT");
+    if (fe && *fe) { snprintf(d0, sizeof d0, "%s", fe); char *sl = strrchr(d0, '/'); if (sl) { *sl = 0; dirs[0] = d0; } }
+    for (unsigned i = 0; i < sizeof dirs / sizeof *dirs && !zf_row; i++) {
+        if (!dirs[i]) continue;
+        snprintf(p, sizeof p, "%s/title.ttf", dirs[i]); zf_title = TTF_OpenFont(p, 38);
+        snprintf(p, sizeof p, "%s/menu.ttf", dirs[i]); zf_head = TTF_OpenFont(p, 34); zf_row = TTF_OpenFont(p, 31); zf_meta = TTF_OpenFont(p, 23); zf_small = TTF_OpenFont(p, 18); zf_tiny = TTF_OpenFont(p, 15);
+        if (!zf_title || !zf_head || !zf_row || !zf_meta || !zf_small || !zf_tiny) zf_row = NULL;
+    }
+    if (!zf_row) {   /* niente Lexend (dArkOS...): lo stesso font di sistema, ma nelle misure native */
+        zf_title = open_font(38); zf_head = open_font(34); zf_row = open_font(31); zf_meta = open_font(23); zf_small = open_font(18); zf_tiny = open_font(15);
+        if (!zf_title || !zf_head || !zf_row || !zf_meta || !zf_small || !zf_tiny) { zf_title = f_big; zf_head = f_med; zf_row = f_norm; zf_meta = f_norm; zf_small = f_small; zf_tiny = f_small; }
+    }
+}
+
+/* rettangolo arrotondato con bordi morbidi, tenuto in una texture (si calcola una volta sola) */
+typedef struct { int w, h, rad, a, ring; SDL_Color c; SDL_Texture *t; } ZRect;
+static ZRect zrc[200];
+static int nzrc = 0;
+static void zshape(int x, int y, int w, int h, int rad, SDL_Color c, int a, int ring) {
+    if (w < 1 || h < 1) return;
+    if (rad > w / 2) rad = w / 2;
+    if (rad > h / 2) rad = h / 2;
+    if (rad <= 0) {
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, a);
+        SDL_Rect r = {x, y, w, h}, ri = {x + 1, y + 1, w - 2, h - 2};
+        if (ring && w > 2 && h > 2) { SDL_Rect t = {x, y, w, 1}, b = {x, y + h - 1, w, 1}, l = {x, y + 1, 1, h - 2}, rr = {x + w - 1, y + 1, 1, h - 2}; SDL_RenderFillRect(ren, &t); SDL_RenderFillRect(ren, &b); SDL_RenderFillRect(ren, &l); SDL_RenderFillRect(ren, &rr); (void)ri; }
+        else SDL_RenderFillRect(ren, &r);
+        return;
+    }
+    SDL_Texture *t = NULL;
+    for (int i = 0; i < nzrc && !t; i++)
+        if (zrc[i].w == w && zrc[i].h == h && zrc[i].rad == rad && zrc[i].a == a && zrc[i].ring == ring && zrc[i].c.r == c.r && zrc[i].c.g == c.g && zrc[i].c.b == c.b) t = zrc[i].t;
+    if (!t) {
+        SDL_Surface *su = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+        if (!su) return;
+        Uint32 *px = su->pixels;
+        for (int yy = 0; yy < h; yy++)
+            for (int xx = 0; xx < w; xx++) {
+                float cx = xx < rad ? rad - xx - 0.5f : xx >= w - rad ? xx - (w - rad) + 0.5f : 0;
+                float cy = yy < rad ? rad - yy - 0.5f : yy >= h - rad ? yy - (h - rad) + 0.5f : 0;
+                float cov = (cx > 0 && cy > 0) ? rad - sqrtf(cx * cx + cy * cy) + 0.5f : 1;
+                cov = cov < 0 ? 0 : cov > 1 ? 1 : cov;
+                if (ring) {   /* solo il contorno di 1 px: copertura esterna meno quella del rettangolo ridotto di 1 px */
+                    float ic = 0;
+                    int ix = xx - 1, iy = yy - 1, iw = w - 2, ih = h - 2, ir = rad - 1;
+                    if (ix >= 0 && iy >= 0 && ix < iw && iy < ih) {
+                        float cx2 = ix < ir ? ir - ix - 0.5f : ix >= iw - ir ? ix - (iw - ir) + 0.5f : 0;
+                        float cy2 = iy < ir ? ir - iy - 0.5f : iy >= ih - ir ? iy - (ih - ir) + 0.5f : 0;
+                        ic = (cx2 > 0 && cy2 > 0) ? ir - sqrtf(cx2 * cx2 + cy2 * cy2) + 0.5f : 1;
+                        ic = ic < 0 ? 0 : ic > 1 ? 1 : ic;
+                    }
+                    cov *= 1 - ic;
+                }
+                px[yy * (su->pitch / 4) + xx] = ((Uint32)(a * cov) << 24) | (c.r << 16) | (c.g << 8) | c.b;
+            }
+        t = SDL_CreateTextureFromSurface(ren, su);
+        SDL_FreeSurface(su);
+        if (!t) return;
+        SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+        if (nzrc == (int)(sizeof zrc / sizeof *zrc)) { for (int i = 0; i < nzrc; i++) SDL_DestroyTexture(zrc[i].t); nzrc = 0; }
+        zrc[nzrc++] = (ZRect){w, h, rad, a, ring, c, t};
+    }
+    SDL_Rect d = {x, y, w, h};
+    SDL_RenderCopy(ren, t, NULL, &d);
+}
+
+static void zrr(int x, int y, int w, int h, int rad, SDL_Color c, int a) { zshape(x, y, w, h, rad, c, a, 0); }
+static void zring(int x, int y, int w, int h, int rad, SDL_Color c) { zshape(x, y, w, h, rad, c, 255, 1); }
+
+/* testo con il CENTRO verticale in cy; anchor: 0 sinistra, 1 centro, 2 destra */
+static int ztext(TTF_Font *f, const char *s, int x, int cy, SDL_Color c, int anchor) {
+    if (!s || !*s) return 0;
+    int w = text_w(f, s);
+    draw_text(f, s, anchor == 1 ? x - w / 2 : anchor == 2 ? x - w : x, cy - TTF_FontHeight(f) / 2, c, 0);
+    return w;
+}
+
+/* testo a capo (max maxl righe, interlinea lh, "..." se non finisce); ritorna le righe disegnate */
+static int zwrap(TTF_Font *f, const char *src, int x, int y, int maxw, int maxl, int lh, SDL_Color c, int center) {
+    char buf[700], line[700] = "", word[200];
+    snprintf(buf, sizeof buf, "%s", src);
+    for (char *q = buf; *q; q++) if (*q == '\n' || *q == '\r') *q = ' ';
+    int lines = 0;
+    const char *p = buf;
+    while (*p && lines < maxl) {
+        int n = 0;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ' && n < (int)sizeof word - 1) word[n++] = *p++;
+        word[n] = 0;
+        if (!n) break;
+        char trial[900];
+        snprintf(trial, sizeof trial, "%s%s%s", line, *line ? " " : "", word);
+        if (text_w(f, trial) > maxw && *line) {
+            if (lines == maxl - 1) {   /* ultima riga e c'e' ancora testo: la riga prende il resto e finisce con "..." */
+                char rest[900];
+                snprintf(rest, sizeof rest, "%s %s", line, p - n);
+                fit(f, rest, maxw);
+                ztext(f, rest, x, y + lines * lh + lh / 2, c, center ? 1 : 0);
+                return maxl;
+            }
+            ztext(f, line, x, y + lines * lh + lh / 2, c, center ? 1 : 0);
+            lines++;
+            snprintf(line, sizeof line, "%s", word);
+        } else snprintf(line, sizeof line, "%s", trial);
+    }
+    if (*line && lines < maxl) {
+        if (*p) { size_t l = strlen(line); if (l > 3) strcpy(line + l - 3, "..."); }
+        ztext(f, line, x, y + lines * lh + lh / 2, c, center ? 1 : 0);
+        lines++;
+    }
+    return lines;
+}
+
+/* divide il testo in righe che stanno in maxw (a capo a parola); ritorna quante (max maxn) */
+#define ZL_N 48
+static int zlines(TTF_Font *f, const char *src, int maxw, char out[][160], int maxn) {
+    char buf[1100], line[160] = "", word[160];
+    snprintf(buf, sizeof buf, "%s", src);
+    for (char *q = buf; *q; q++) if (*q == '\n' || *q == '\r') *q = ' ';
+    int n = 0;
+    const char *p = buf;
+    for (;;) {
+        int k = 0;
+        while (*p == ' ') p++;
+        while (*p && *p != ' ' && k < (int)sizeof word - 1) word[k++] = *p++;
+        word[k] = 0;
+        if (!k) break;
+        char trial[330];
+        snprintf(trial, sizeof trial, "%s%s%s", line, *line ? " " : "", word);
+        if (text_w(f, trial) > maxw && *line) {
+            if (n < maxn) snprintf(out[n++], 160, "%s", line);
+            snprintf(line, sizeof line, "%s", word);
+        } else snprintf(line, sizeof line, "%.159s", trial);
+    }
+    if (*line && n < maxn) snprintf(out[n++], 160, "%s", line);
+    return n;
+}
+
+/* legenda dei tasti: cerchietto con la lettera (pillola per Start), poi l'azione; il gruppo e' centrato */
+static void zlegend(int cy, const char *const *key, const char *const *lab, int n) {
+    int total = 0;
+    for (int i = 0; i < n; i++) total += (strlen(key[i]) > 1 && strcmp(key[i], "UD") ? 44 : 20) + 8 + text_w(zf_tiny, lab[i]) + (i < n - 1 ? 20 : 0);
+    int x = W / 2 - total / 2;
+    for (int i = 0; i < n; i++) {
+        int kw = strlen(key[i]) > 1 && strcmp(key[i], "UD") ? 44 : 20;   /* glifo 32 u = 20 px; parola chrome 15 px text-soft; 20 px fra hint */
+        zrr(x, cy - 10, kw, 20, 10, Z_BADGE, 255);
+        if (!strcmp(key[i], "UD")) {   /* su/giu': due triangolini disegnati, come le frecce native */
+            set_color(Z_SUB);
+            for (int r = 0; r < 4; r++) {
+                SDL_Rect u = {x + kw / 2 - r, cy - 7 + r, 2 * r + 1, 1}, d = {x + kw / 2 - r, cy + 6 - r, 2 * r + 1, 1};
+                SDL_RenderFillRect(ren, &u); SDL_RenderFillRect(ren, &d);
+            }
+        } else ztext(zf_tiny, key[i], x + kw / 2, cy, Z_SUB, 1);
+        int w = ztext(zf_tiny, lab[i], x + kw + 8, cy, Z_SOFT, 0);
+        x += kw + 8 + w + 20;
+    }
+}
+
+static int zp_x, zp_w, zp_pad, zp_y0, zp_rule, zp_cy;   /* geometria dell'ultimo pannello: riquadro, inizio righe, filetto sopra la legenda, centro della legenda */
+
+/* cornice di una pagina: stessa dimensione e proporzioni della Toolbox (6 righe da 72 unita') */
+static void zpanel(const char *title, const char *right) {
+    int pad = ZU(56), pw = ZU(976), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
+    int head_h = 34 + pad, co = head_h + pad / 2;   /* banda del titolo = riga del ruolo label (34 px) + pad */
+    int ph = co + ZROWS * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
+    set_color(Z_BG);
+    SDL_RenderClear(ren);
+    for (int k = 3; k >= 1; k--) zrr(px - k, py + 2 + k, pw + 2 * k, ph, rad + k, RGB(0, 0, 0), z_dark ? 20 : 7);
+    zrr(px, py, pw, ph, rad, Z_LINE, 255);
+    zrr(px + fr, py + fr, pw - 2 * fr, ph - 2 * fr, rad - fr, Z_PANEL, 255);
+    char t[96];
+    snprintf(t, sizeof t, "%s", title);
+    fit(zf_head, t, pw - 2 * pad - 160);
+    int ty = py + (head_h - pad / 2) / 2 + 4;
+    ztext(zf_head, t, px + pw / 2, ty, Z_SOFT, 1);
+    if (right) ztext(zf_small, right, px + pw - pad, ty, Z_SUB, 2);   /* contatore o tipo, meta text-dim a destra del titolo */
+    fill(px + pad, py + head_h, pw - 2 * pad, 2, Z_LINE);
+    zp_rule = py + co + ZROWS * ZROW_H;
+    zp_x = px; zp_w = pw; zp_pad = pad; zp_y0 = py + co;
+    zp_cy = 450;   /* centro della legenda: DS_FOOT_Y = 720 u = 450 px, sotto il pannello */
+}
+
+/* una riga della lista; dot: 0 niente, 1 verde (installata), 2 avviso (aggiornabile) a sinistra del valore */
+static void zrow(int slot, int foc, const char *lab, const char *val, int dot) {
+    int y = zp_y0 + slot * ZROW_H, cy = y + ZROW_H / 2;
+    if (foc) zrr(zp_x + zp_pad / 2, y, zp_w - zp_pad, ZROW_H, ZU(14), Z_PILL, 255);
+    SDL_Color tc = foc ? Z_PILLT : Z_SOFT, vc = foc ? mixc(Z_PILL, Z_PILLT, 72) : Z_SUB;
+    int vw = val && *val ? text_w(zf_row, val) : 0;
+    char l[96];
+    snprintf(l, sizeof l, "%s", lab);
+    fit(zf_row, l, zp_w - 2 * zp_pad - vw - (dot ? 26 : 0) - 16);
+    ztext(zf_row, l, zp_x + zp_pad, cy, tc, 0);
+    if (vw) ztext(zf_row, val, zp_x + zp_w - zp_pad, cy, vc, 2);
+    if (dot) {
+        int dx = zp_x + zp_w - zp_pad - vw - 18;
+        if (foc && dot == 2) { zrr(dx - 2, cy - 7, 14, 14, 7, Z_PILLT, 255); zrr(dx, cy - 5, 10, 10, 5, Z_UPD, 255); }   /* sul riquadro dell'accent: arancione con bordo */
+        else zrr(dx, cy - 5, 10, 10, 5, foc ? Z_PILLT : dot == 1 ? Z_OK : Z_UPD, 255);
+    }
+}
+
+static void zarrow(int cy, int up) {   /* triangolino "c'e' altro" */
+    set_color(Z_SUB);
+    for (int i = 0; i < 5; i++) { int w = (up ? i : 4 - i) * 2 + 1; SDL_Rect r = {W / 2 - w / 2, cy - 2 + i, w, 1}; SDL_RenderFillRect(ren, &r); }
+}
+
+static void zy_list_page(State *st) {
+    char cnt[32];
+    snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    zrow_h = 40; zp_top = 14;   /* 6 app da 40 px + riquadro fisso con la descrizione: tutto in 480 px senza scorrere */
+    zpanel(STORE_NAME, cnt);
+    zrow_h = 40;
+    if (napp <= 0) ztext(zf_row, L(T_NOAPPS), W / 2, zp_y0 + 3 * ZROW_H, Z_SUB, 1);
+    for (int r = 0; r < ZROWS && st->top + r < napp; r++) {
+        App *a = &apps[st->top + r];
+        char vb[40];
+        snprintf(vb, sizeof vb, "%s", a->version);
+        if (strlen(vb) > 10 && vb[0] == '2' && vb[1] == '0' && isdigit((unsigned char)vb[2]) && isdigit((unsigned char)vb[3]) && vb[4] == '.')
+            memmove(vb, vb + 2, strlen(vb + 2) + 1);   /* versione a data: 2026.12.16-80 -> 26.12.16-80 */
+        zrow(r, st->top + r == st->sel, a->name, vb, !a->installed[0] ? 0 : strcmp(a->status, "update") == 0 ? 2 : 1);
+    }
+    if (st->top > 0) zarrow(zp_y0 - 8, 1);
+    if (st->top + ZROWS < napp) zarrow(zp_rule + 8, 0);
+    if (napp > 0) {   /* descrizione dell'app scelta: riquadro fisso sotto l'elenco, 3 righe al massimo, "..." se e' piu' lunga */
+        App *a = &apps[st->sel];
+        int bx = zp_x + zp_pad, bw = zp_w - 2 * zp_pad;
+        fill(bx, zp_rule + 5, bw, 2, Z_LINE);
+        zwrap(zf_small, lang && a->desc_it[0] ? a->desc_it : a->desc, bx, zp_rule + 13, bw, 3, 21, Z_SOFT, 0);
+    }
+    const char *k[4] = {"A", "B", "Start", "X"}, *l[4] = {L(T_K_DETAILS), L(T_K_EXIT), L(T_SETTINGS), L(T_UPDALL)};
+    zlegend(zp_cy, k, l, count_updates() ? 4 : 3);
+    zrow_h = ZU(72); zp_top = 0;
+}
+
+static void zy_detail_page(State *st) {
+    App *a = &apps[st->sel];
+    zpanel(a->name, strcmp(a->type, "ports") == 0 ? L(T_PORT) : strcmp(a->type, "tools") == 0 ? L(T_TOOL) : L(T_APP));
+    int x0 = zp_x + zp_pad, cw = zp_w - 2 * zp_pad, y0 = zp_y0, isz = 96;
+    SDL_Texture *t = icon_of(a);
+    SDL_Rect ir = {x0, y0 + 4, isz, isz};
+    if (t) SDL_RenderCopy(ren, t, NULL, &ir);
+    else {
+        zrr(ir.x, ir.y, isz, isz, ZU(28), Z_BADGE, 255);
+        char ch[2] = {a->name[0], 0};
+        ztext(zf_title, ch, ir.x + isz / 2, ir.y + isz / 2, Z_SOFT, 1);
+    }
+    int tx = x0 + isz + 18, vx = tx + 126, maxv = x0 + cw - vx, yy = y0 + 14;
+    char v[96];
+    const char *lab[5];
+    char val[5][96];
+    SDL_Color vc[5];
+    int n = 0;
+    lab[n] = L(T_VERSION); snprintf(val[n], 96, "%s", a->version); vc[n++] = Z_TEXT;
+    lab[n] = L(T_DEVELOPER); snprintf(val[n], 96, "%s", a->author); vc[n++] = Z_TEXT;
+    lab[n] = L(T_STATE);
+    snprintf(val[n], 96, "%s", !a->installed[0] ? L(T_NOT_INST) : strcmp(a->status, "update") == 0 ? L(T_UPD_NOW) : L(T_INST));
+    vc[n++] = !a->installed[0] ? Z_TEXT : strcmp(a->status, "update") == 0 ? Z_UPD : Z_OK;
+    if (in_list(a->broken, cur_env())) { snprintf(val[n - 1], 96, L(T_BROKEN), env_label(cur_env())); vc[n - 1] = Z_WARN; }   /* si sa che non funziona qui: avviso nello stato */
+    if (a->license[0]) { lab[n] = L(T_LICENSE); snprintf(val[n], 96, "%s", a->license); vc[n++] = Z_TEXT; }
+    if (a->downloads >= 0) { lab[n] = L(T_DOWNLOADS); snprintf(val[n], 96, "%ld", a->downloads); vc[n++] = Z_TEXT; }
+    for (int i = 0; i < n; i++, yy += 23) {
+        ztext(zf_small, lab[i], tx, yy, Z_SUB, 0);
+        snprintf(v, sizeof v, "%s", val[i]);
+        fit(zf_small, v, maxv);
+        ztext(zf_small, v, vx, yy, vc[i], 0);
+    }
+    if (a->tested[0]) {   /* sistemi su cui l'abbiamo provata: ZyperOS lime, dArkOS viola */
+        ztext(zf_small, L(T_TESTED), tx, yy, Z_SUB, 0);
+        int cx = vx;
+        static const char *const sys[2] = {"zyperos", "darkos"};
+        for (int i = 0; i < 2; i++) {
+            if (!in_list(a->tested, sys[i])) continue;
+            SDL_Color bg = i == 0 ? RGB(190, 242, 60) : RGB(128, 90, 213), fg = i == 0 ? RGB(17, 19, 16) : RGB(255, 255, 255);
+            int tw = text_w(zf_tiny, env_label(sys[i]));
+            zrr(cx, yy - 11, tw + 16, 22, 11, bg, 255);
+            ztext(zf_tiny, env_label(sys[i]), cx + 8, yy, fg, 0);
+            cx += tw + 24;
+        }
+    }
+    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + ZROWS * ZROW_H - bh - 2;
+    int dy = (a->tested[0] ? yy + 12 : yy - 11) + 8;   /* la descrizione sta sotto l'ultima riga e sopra i pulsanti */
+    if (dy < y0 + 4 + isz + 8) dy = y0 + 4 + isz + 8;
+    static char dl[ZL_N][160];
+    int tot = zlines(zf_small, lang && a->desc_it[0] ? a->desc_it : a->desc, cw, dl, ZL_N), vis = (by - 8 - dy) / 22;
+    if (vis < 1) vis = 1;
+    int scroll = tot > vis;   /* il testo non ci sta tutto: Su/Giu' lo scorrono, una riga per volta */
+    if (st->dscroll > tot - vis) st->dscroll = tot - vis;
+    if (st->dscroll < 0) st->dscroll = 0;
+    for (int i = 0; i < vis && st->dscroll + i < tot; i++) ztext(zf_small, dl[st->dscroll + i], x0, dy + i * 22 + 11, Z_SOFT, 0);
+    if (scroll) {   /* barra sottile a destra (traccia + cursore), come nelle liste scorrevoli */
+        int tx2 = x0 + cw + 10, th = vis * 22, kh = th * vis / tot < 16 ? 16 : th * vis / tot, ky = dy + (th - kh) * st->dscroll / (tot - vis);
+        zrr(tx2, dy, 4, th, 2, Z_TRACK, 255);
+        zrr(tx2, ky, 4, kh, 2, Z_SUB, 255);
+    }
+    for (int i = 0; i < nb; i++) {
+        int foc = st->btn == i, bx = x0 + i * (bw + gap);
+        const char *lb = kinds[i] == BTN_PRIMARY ? primary_label(a) : kinds[i] == BTN_REMOVE ? L(T_REMOVE) : L(T_LAUNCH);
+        zrr(bx, by, bw, bh, ZU(18), foc ? Z_PILL : Z_BADGE, 255);
+        ztext(zf_meta, lb, bx + bw / 2, by + bh / 2, foc ? Z_PILLT : kinds[i] == BTN_REMOVE ? Z_WARN : Z_SOFT, 1);   /* chi fa perdere qualcosa: warning a riposo */
+    }
+    const char *k[3] = {"A", "B", "UD"}, *l[3] = {L(T_K_SELECT), L(T_K_BACK), L(T_K_SCROLL)};
+    zlegend(zp_cy, k, l, scroll ? 3 : 2);
+}
+
+static void zy_screen(State *st) {
+    if (st->focus == 1 && napp > 0) zy_detail_page(st);
+    else zy_list_page(st);
+}
+
+/* finestra sopra la pagina (conferme, messaggi): scrim (28 % chiaro, 47 % scuro) e un pannello centrato */
+static void zy_popup(const char *title, int h) {
+    int w = 480, x = (W - w) / 2, y = (H - h) / 2, rad = ZU(28), fr = ZU(3);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, z_dark ? 120 : 71);
+    SDL_Rect all = {0, 0, W, H};
+    SDL_RenderFillRect(ren, &all);
+    for (int k = 3; k >= 1; k--) zrr(x - k, y + 2 + k, w + 2 * k, h, rad + k, RGB(0, 0, 0), z_dark ? 30 : 12);
+    zrr(x, y, w, h, rad, Z_LINE, 255);
+    zrr(x + fr, y + fr, w - 2 * fr, h - 2 * fr, rad - fr, Z_PANEL, 255);
+    if (title) {
+        char t[96];
+        snprintf(t, sizeof t, "%s", title);
+        fit(zf_head, t, w - 80);
+        ztext(zf_head, t, W / 2, y + 40, Z_SOFT, 1);
+        fill(x + 36, y + 66, w - 72, 2, Z_LINE);
+    }
+}
+
+/* due risposte (B.2): lastre raised affiancate, la sicura (Annulla) a sinistra col cursore; l'altra in warning se fa perdere qualcosa; glifo B prima di Annulla */
+static const char *zm_title = NULL, *zm_word = NULL, *zm_name = NULL;   /* il chiamante di confirm() li mette: titolo = azione, parola della risposta, oggetto */
+static int zm_kind = 0, zm_sel = 0, zm_lose = 0;
+static void zy_modal(const char *l1, const char *l2) {
+    if (zm_kind) {
+        int h = 220, y = (H - h) / 2, x = (W - 480) / 2 + 26, bw = (480 - 52 - 14) / 2, bh = 42, by = y + h - bh - 26;
+        zy_popup(zm_title ? zm_title : l1, h);
+        char txt[400];
+        snprintf(txt, sizeof txt, "%s%s%s", zm_title && zm_name ? zm_name : "", zm_title && zm_name && l2 && *l2 ? ". " : "", zm_title ? (l2 ? l2 : "") : (l2 ? l2 : ""));
+        zwrap(zf_meta, txt, W / 2, y + 80, 410, 3, 28, Z_SUB, 1);
+        const char *w[2] = {L(T_K_CANCEL), zm_word ? zm_word : L(T_YES)};
+        for (int i = 0; i < 2; i++) {
+            int bx = x + i * (bw + 14), foc = zm_sel == i;
+            zrr(bx, by, bw, bh, ZU(28), foc ? Z_PILL : Z_BADGE, 255);
+            SDL_Color tc = foc ? Z_PILLT : (i == 1 && zm_lose) ? Z_WARN : Z_SOFT;
+            int tw = text_w(zf_meta, w[i]), gx = bx + (bw - tw - (i == 0 ? 20 + 8 : 0)) / 2;
+            if (i == 0) { zrr(gx, by + bh / 2 - 10, 20, 20, 10, foc ? mixc(Z_PILL, Z_PILLT, 25) : Z_PANEL, 255); ztext(zf_tiny, "B", gx + 10, by + bh / 2, foc ? Z_PILLT : Z_SUB, 1); gx += 28; }
+            ztext(zf_meta, w[i], gx, by + bh / 2, tc, 0);
+        }
+    } else {   /* messaggio: pannello su scrim, B (o A) lo chiude, niente legenda */
+        int h = 150, y = (H - h) / 2;
+        zy_popup(NULL, h);
+        ztext(zf_head, l1, W / 2, y + 52, Z_TEXT, 1);
+        if (l2 && *l2) zwrap(zf_meta, l2, W / 2, y + 84, 410, 2, 28, Z_SUB, 1);
+    }
+}
+
+/* avanzamento: pagina intera su ground come System Update (F.1): titolo label text-soft, barra 11 px track + accent-ink da x 56 a 584 px, sotto testo e percentuale in meta text-dim */
+static void zy_progress(const char *title, int pct, const char *text, int cancel_hint) {
+    set_color(Z_BG);
+    SDL_RenderClear(ren);
+    ztext(zf_head, title, W / 2, ZU(66), Z_SOFT, 1);
+    if (g_st && napp > 0) {
+        App *a = &apps[g_st->sel];
+        SDL_Texture *t = icon_of(a);
+        SDL_Rect ir = {W / 2 - 48, 92, 96, 96};
+        if (t) SDL_RenderCopy(ren, t, NULL, &ir);
+        else zrr(ir.x, ir.y, 96, 96, ZU(28), Z_BADGE, 255);
+        char nm[80];
+        snprintf(nm, sizeof nm, "%s", a->name);
+        fit(zf_title, nm, W - 120);
+        ztext(zf_title, nm, W / 2, 222, Z_TEXT, 1);
+    }
+    int bx = ZU(90), bw = ZU(934) - bx, by = ZU(572), bh = ZU(18);
+    zrr(bx, by, bw, bh, bh / 2, Z_TRACK, 255);
+    if (pct > 0) zrr(bx, by, bw * pct / 100 < bh ? bh : bw * pct / 100, bh, bh / 2, Z_INK, 255);
+    char b[160], pc[8];
+    snprintf(b, sizeof b, "%s", text);
+    snprintf(pc, sizeof pc, "%d%%", pct);
+    fit(zf_meta, b, bw - 90);
+    ztext(zf_meta, b, bx, ZU(626), Z_SUB, 0);
+    ztext(zf_meta, pc, bx + bw, ZU(626), Z_SUB, 2);
+    if (cancel_hint) { const char *k[1] = {"B"}, *l[1] = {L(T_K_CANCEL)}; zlegend(450, k, l, 1); }
+}
+
+static void rz_screen(State *st) {
+    r_background();
+    char cnt[32];
+    snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    r_text(f_med, STORE_NAME, 20, 24, C_TEXT, 0);
+    int cw = text_w(f_small, cnt) + 24;
+    r_rrect(W - 14 - cw, 12, cw, 24, 12, C_BADGE);
+    r_text(f_small, cnt, W - 14 - cw / 2, 24, C_DIM, 1);
+    r_box(8, 44, LIST_W + 12, 400, 15, C_CARD, C_EDGE);
+    for (int r = 0; r < VISIBLE && st->top + r < napp; r++) {
+        int i = st->top + r, y = LIST_Y + r * ROW_H;
+        App *a = &apps[i];
+        SDL_Color nc = C_TEXT, vc = C_DIM;
+        if (i == st->sel) {
+            r_rrect(LIST_X, y, LIST_W, ROW_H - 4, 15, C_SEL);
+            if (st->focus == 0) nc = vc = C_ONACC; else r_rrect(LIST_X + 2, y + 2, LIST_W - 4, ROW_H - 8, 13, C_BADGE);
+        }
+        if (a->installed[0]) {
+            SDL_Color dc = strcmp(a->status, "update") == 0 ? RGB(255, 140, 20) : C_GREEN;
+            r_rrect(LIST_X + 10, y + 11, 8, 8, 4, nc.r == C_ONACC.r && nc.g == C_ONACC.g && nc.b == C_ONACC.b && st->focus == 0 && i == st->sel && strcmp(a->status, "update") ? C_ONACC : dc);
+        }
+        char nm[80];
+        snprintf(nm, sizeof nm, "%s", a->name);
+        fit(f_norm, nm, LIST_W - 32);
+        r_text(f_norm, nm, LIST_X + 26, y + 14, nc, 0);
+        char vb[40];
+        snprintf(vb, sizeof vb, "%s", a->version);
+        int vroom = LIST_W - 24 - text_w(f_norm, nm) - 16;
+        if (text_w(f_small, vb) > vroom && strlen(vb) > 5 && vb[0] == '2' && vb[1] == '0' && isdigit((unsigned char)vb[2]) && isdigit((unsigned char)vb[3]) && vb[4] == '.')
+            memmove(vb, vb + 2, strlen(vb + 2) + 1);
+        if (text_w(f_small, vb) > vroom) { char *cut = strrchr(vb, '-'); if (!cut) cut = strrchr(vb, '+'); if (cut && cut != vb) *cut = 0; }
+        if (text_w(f_small, vb) <= vroom) r_text(f_small, vb, LIST_X + LIST_W - 10, y + 14, vc, 2);
+    }
+    if (st->top > 0) r_text(f_small, "<", LIST_X + 40, 432, C_DIM, 1);
+    if (st->top + VISIBLE < napp) r_text(f_small, ">", LIST_X + LIST_W - 40, 432, C_DIM, 1);
+    if (st->top > 0 || st->top + VISIBLE < napp) r_text(f_small, "...", LIST_X + LIST_W / 2, 430, C_DIM, 1);
+
+    r_box(CARD_X - 4, 44, CARD_W + 8, 400, 15, C_CARD, C_EDGE);
+    if (napp > 0) {
+        App *a = &apps[st->sel];
+        int ix = CARD_X + 14, iy = CARD_Y + 14;
+        SDL_Texture *t = icon_of(a);
+        SDL_Rect ir = {ix, iy, 128, 128};
+        if (t) SDL_RenderCopy(ren, t, NULL, &ir);
+        else {
+            r_rrect(ix, iy, 128, 128, 20, C_BTN);
+            char ch[2] = {a->name[0], 0};
+            r_text(f_big, ch, ix + 64, iy + 64, C_BTNT, 1);
+        }
+        int tx = ix + 128 + 16, ty = iy + 2, maxw = CARD_X + CARD_W - 14 - tx, vcol = 82;
+        char nm[80];
+        snprintf(nm, sizeof nm, "%s", a->name);
+        fit(f_big, nm, maxw);
+        draw_text(f_big, nm, tx, ty, C_TEXT, 0);
+        draw_text(f_small, strcmp(a->type, "ports") == 0 ? L(T_PORT) : strcmp(a->type, "tools") == 0 ? L(T_TOOL) : L(T_APP), tx, ty + 32, C_DIM, 0);
+        char v[96];
+        int yy = ty + 58;
+        {
+            draw_text(f_small, L(T_VERSION), tx, yy, C_DIM, 0);
+            snprintf(v, sizeof v, "%s", a->version); fit(f_norm, v, maxw - vcol);
+            draw_text(f_norm, v, tx + vcol, yy - 2, C_TEXT, 0);
+            yy += 22;
+            draw_text(f_small, L(T_DEVELOPER), tx, yy, C_DIM, 0);
+            snprintf(v, sizeof v, "%s", a->author); fit(f_norm, v, maxw - vcol);
+            draw_text(f_norm, v, tx + vcol, yy - 2, C_TEXT, 0);
+            yy += 22;
+            draw_text(f_small, L(T_STATE), tx, yy, C_DIM, 0);
+            if (!a->installed[0]) snprintf(v, sizeof v, "%s", L(T_NOT_INST));
+            else if (strcmp(a->status, "update") == 0) snprintf(v, sizeof v, "%s", L(T_UPD_NOW));
+            else snprintf(v, sizeof v, "%s", L(T_INST));
+            fit(f_norm, v, maxw - vcol);
+            draw_text(f_norm, v, tx + vcol, yy - 2, !a->installed[0] ? C_TEXT : strcmp(a->status, "update") == 0 ? C_GOLD : C_GREEN, 0);
+            if (a->license[0]) {
+                yy += 22;
+                draw_text(f_small, L(T_LICENSE), tx, yy, C_DIM, 0);
+                snprintf(v, sizeof v, "%s", a->license); fit(f_norm, v, maxw - vcol);
+                draw_text(f_norm, v, tx + vcol, yy - 2, C_TEXT, 0);
+            }
+            if (a->downloads >= 0) {
+                yy += 22;
+                draw_text(f_small, L(T_DOWNLOADS), tx, yy, C_DIM, 0);
+                snprintf(v, sizeof v, "%ld", a->downloads);
+                draw_text(f_norm, v, tx + vcol, yy - 2, C_TEXT, 0);
+            }
+            if (a->tested[0]) {
+                yy += 24;
+                draw_text(f_small, L(T_TESTED), tx, yy + 2, C_DIM, 0);
+                int cx = tx + vcol;
+                static const char *const sys[2] = {"zyperos", "darkos"};
+                for (int i = 0; i < 2; i++) {
+                    if (!in_list(a->tested, sys[i])) continue;
+                    SDL_Color bg = i == 0 ? RGB(190, 242, 60) : RGB(128, 90, 213), fg = i == 0 ? RGB(17, 19, 16) : RGB(255, 255, 255);
+                    int tw = text_w(f_small, env_label(sys[i]));
+                    r_rrect(cx, yy, tw + 12, 18, 9, bg);
+                    r_text(f_small, env_label(sys[i]), cx + 6 + tw / 2, yy + 9, fg, 1);
+                    cx += tw + 20;
+                }
+            }
+        }
+        int dy = iy + 128 + 22;
+        if (yy + 28 > dy) dy = yy + 28;
+        draw_wrapped(f_norm, lang && a->desc_it[0] ? a->desc_it : a->desc, CARD_X + 14, dy, CARD_W - 28, (CARD_Y + CARD_H - 52 - dy) / (TTF_FontHeight(f_norm) + 2), C_TEXT);
+        int kinds[3], n = buttons(a, kinds);
+        int bx = CARD_X + CARD_W - 14, by = CARD_Y + CARD_H - 44;
+        for (int i = n - 1; i >= 0; i--) {
+            int w = kinds[i] == BTN_PRIMARY ? 120 : 100;
+            bx -= w;
+            const char *lb = kinds[i] == BTN_PRIMARY ? primary_label(a) : kinds[i] == BTN_REMOVE ? L(T_REMOVE) : L(T_LAUNCH);
+            draw_button(bx, by, w, lb, kinds[i] == BTN_PRIMARY, st->focus == 1 && st->btn == i);
+            bx -= 8;
+        }
+    } else draw_text(f_norm, L(T_NOAPPS), CARD_X + 14, CARD_Y + 14, C_TEXT, 0);
+    int hx = 20;
+    hx = r_hint(hx, H - 18, "A", st->focus == 0 ? L(T_R_ACTION) : L(T_R_CONFIRM));
+    hx = r_hint(hx, H - 18, "B", st->focus == 0 ? L(T_K_EXIT) : L(T_K_BACK));
+    if (st->focus == 0) { hx = r_hint(hx, H - 18, "Start", L(T_SETTINGS)); if (count_updates()) r_hint(hx, H - 18, "X", L(T_UPDALL)); }
+}
+
 static void draw_screen(State *st) {
+    if (zy_look) { zy_screen(st); return; }
+    if (look_round) { rz_screen(st); return; }
     set_color(C_BG);
     SDL_RenderClear(ren);
 
@@ -657,6 +1368,7 @@ static void draw_screen(State *st) {
         draw_text(f_small, strcmp(a->type, "ports") == 0 ? L(T_PORT) : strcmp(a->type, "tools") == 0 ? L(T_TOOL) : L(T_APP), tx, ty + 32, C_DIM, 0);
         char v[96];
         int yy = ty + 58;
+        {
         draw_text(f_small, L(T_VERSION), tx, yy, C_DIM, 0);
         snprintf(v, sizeof v, "%s", a->version);
         fit(f_norm, v, maxw - 92);
@@ -700,9 +1412,10 @@ static void draw_screen(State *st) {
                 cx += tw + 22;
             }
         }
+        }
         int dy = iy + 128 + 22;   /* la descrizione sta sotto l'ultima riga delle informazioni */
         if (yy + 28 > dy) dy = yy + 28;
-        draw_wrapped(f_norm, lang && a->desc_it[0] ? a->desc_it : a->desc, CARD_X + 14, dy, CARD_W - 28, 7, C_TEXT);
+        draw_wrapped(f_norm, lang && a->desc_it[0] ? a->desc_it : a->desc, CARD_X + 14, dy, CARD_W - 28, (CARD_Y + CARD_H - 52 - dy) / (TTF_FontHeight(f_norm) + 2), C_TEXT);   /* mai sopra ai pulsanti */
 
         /* pulsanti, da sinistra: Avvia, azione principale, Rimuovi */
         int kinds[3], n = buttons(a, kinds);
@@ -723,12 +1436,15 @@ static void draw_screen(State *st) {
     if (theme >= 2) dash_h(6, H - 30, W - 12, RGB(150, 112, 70));
     draw_text(f_small, st->focus == 0 ? L(T_HINT_LIST) : L(T_HINT_BTN),
               14, H - 22, hd, 0);
+    if (st->focus == 0 && count_updates()) { char xl[64]; snprintf(xl, sizeof xl, "X: %s", L(T_UPDALL)); draw_text(f_small, xl, W - 14, H - 22, hd, 1); }
 }
 
 static void draw_modal(const char *l1, const char *l2) {
+    if (zy_look) { zy_modal(l1, l2); return; }
     int w = 420, h = 110, x = (W - w) / 2, y = (H - h) / 2;
-    fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
-    fill(x, y, w, h, C_CARD);
+    if (look_round) r_box(x, y, w, h, 15, C_CARD, C_EDGE);
+    else { fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
+    fill(x, y, w, h, C_CARD); }
     char a[160], b[160];
     snprintf(a, sizeof a, "%s", l1);
     snprintf(b, sizeof b, "%s", l2 ? l2 : "");
@@ -745,18 +1461,23 @@ static void draw_progress(const char *title, int pct, const char *text) {
     if (pct < 0) pct = 0;
     if (pct > 100) pct = 100;
     draw_screen(g_st);
+    if (zy_look) { zy_progress(title, pct, text, g_cancel_hint && pct < CANCEL_UNTIL); present(); return; }
     int w = 420, h = 120, x = (W - w) / 2, y = (H - h) / 2;
-    fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
-    fill(x, y, w, h, C_CARD);
+    if (look_round) r_box(x, y, w, h, 15, C_CARD, C_EDGE);
+    else { fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
+    fill(x, y, w, h, C_CARD); }
     char a[160], b[160];
     snprintf(a, sizeof a, "%s", title);
     snprintf(b, sizeof b, "%s", text);
     fit(f_med, a, w - 30);
     fit(f_small, b, w - 30);
     draw_text(f_med, a, x + 16, y + 14, C_TEXT, 0);
+    if (look_round) { r_rrect(x + 16, y + 50, w - 32, 20, 10, C_BADGE); if (pct > 0) r_rrect(x + 16, y + 50, (w - 32) * pct / 100 < 20 ? 20 : (w - 32) * pct / 100, 20, 10, C_SEL); }
+    else {
     fill(x + 16, y + 50, w - 32, 20, C_BG);
     frame(x + 16, y + 50, w - 32, 20, C_SELB);
     fill(x + 18, y + 52, (w - 36) * pct / 100, 16, C_GREEN);
+    }
     draw_text(f_small, b, x + 16, y + 82, C_DIM, 0);
     char pc[8];
     snprintf(pc, sizeof pc, "%d%%", pct);
@@ -783,22 +1504,30 @@ static void wait_ok(void) {
 
 /* chiede conferma: A/Invio = si', B/Esc = no */
 static int confirm(State *st, const char *l1, const char *l2) {
-    draw_screen(st);
-    draw_modal(l1, l2);
-    draw_text(f_small, L(T_YESNO), (W - 420) / 2 + 16, (H - 110) / 2 + 84, C_GOLD, 0);
-    present();
-    if (once) return 0;
+    zm_sel = zm_lose ? 0 : 1;   /* il cursore parte sull'azione principale; solo quando fa perdere qualcosa (Rimuovi) sta su Annulla, la risposta sicura a sinistra */
     SDL_Event e;
     for (;;) {
-        if (!SDL_WaitEvent(&e)) return 0;
-        if (e.type == SDL_QUIT) exit(changed ? 77 : 0);
-        if (e.type == SDL_KEYDOWN && !e.key.repeat) {
-            if (e.key.keysym.sym == SDLK_RETURN || e.key.keysym.sym == SDLK_KP_ENTER) return 1;
-            if (e.key.keysym.sym == SDLK_ESCAPE) return 0;
+        draw_screen(st);
+        zm_kind = 1;
+        draw_modal(l1, l2);
+        zm_kind = 0;
+        if (!zy_look) draw_text(f_small, L(T_YESNO), (W - 420) / 2 + 16, (H - 110) / 2 + 84, C_GOLD, 0);
+        present();
+        if (once) return 0;
+        for (int again = 0; !again;) {
+            if (!SDL_WaitEvent(&e)) return 0;
+            if (e.type == SDL_QUIT) exit(changed ? 77 : 0);
+            if (e.type != SDL_KEYDOWN || e.key.repeat) continue;
+            SDL_Keycode k = e.key.keysym.sym;
+            if (zy_look && (k == SDLK_LEFT || k == SDLK_RIGHT)) { zm_sel = !zm_sel; again = 1; }
+            else if (k == SDLK_RETURN || k == SDLK_KP_ENTER) return zy_look ? zm_sel : 1;
+            else if (k == SDLK_ESCAPE) return 0;
         }
     }
 }
 
+static void update_all(State *st);
+static void clamp(State *st);
 static void do_action(State *st, int remove_it) {
     App *a = &apps[st->sel];
     char id[48], name[64], args[128], out[512];
@@ -826,7 +1555,10 @@ static void do_action(State *st, int remove_it) {
     char vv[96];
     int upd = !remove_it && strcmp(a->status, "update") == 0;
     snprintf(vv, sizeof vv, "%s  ->  %s", a->installed, a->version);   // aggiornamento: dalla versione installata alla nuova
-    if (!confirm(st, q, remove_it ? L(T_FILES_DEL) : upd ? vv : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES))) return;
+    zm_title = remove_it ? L(T_REMOVE) : upd ? L(T_UPDATE) : L(T_INSTALL); zm_word = zm_title; zm_name = name; zm_lose = remove_it;
+    int okc = confirm(st, q, remove_it ? L(T_FILES_DEL) : upd ? vv : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES));
+    zm_title = zm_word = zm_name = NULL; zm_lose = 0;
+    if (!okc) return;
     g_st = st;
     draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 0, name);
     int rc = run_client_c(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING), !remove_it);
@@ -855,6 +1587,8 @@ static void do_action(State *st, int remove_it) {
         return;
     } else if (rc == 0) {
         changed = 1;
+        draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 100, name);   /* a fine lavoro la barra e' piena, qualunque sia l'ultimo P del client */
+        if (!once) SDL_Delay(450);
         draw_screen(st);
         draw_modal(remove_it ? L(T_REMOVED_OK) : L(T_INSTALLED_OK), remove_it ? name : L(T_SEE_ES));
     } else {
@@ -866,9 +1600,51 @@ static void do_action(State *st, int remove_it) {
     st->focus = 0;
 }
 
+/* aggiorna una dopo l'altra tutte le app con una nuova versione */
+static void update_all(State *st) {
+    int ids[MAX_APPS], n = 0;
+    char idv[MAX_APPS][48], names[MAX_APPS][64];
+    for (int i = 0; i < napp; i++)
+        if (apps[i].installed[0] && !strcmp(apps[i].status, "update") && n < MAX_APPS) { ids[n] = i; snprintf(idv[n], 48, "%s", apps[i].id); snprintf(names[n], 64, "%s", apps[i].name); n++; }
+    if (!n) return;
+    char q[160];
+    snprintf(q, sizeof q, L(T_Q_UPDALL), n);
+    zm_title = L(T_UPDALL); zm_word = L(T_UPDATE); zm_name = NULL; zm_lose = 0;
+    char lst[300] = "", dd[360];
+    for (int k = 0; k < n; k++) if (strlen(lst) + strlen(names[k]) + 3 < sizeof lst) snprintf(lst + strlen(lst), sizeof lst - strlen(lst), "%s%s", k ? ", " : "", names[k]);
+    snprintf(dd, sizeof dd, STR[T_UPDALL_DESC][lang], lst);
+    int sel0 = st->sel;
+    int ok = confirm(st, q, dd);
+    zm_title = zm_word = NULL;
+    if (!ok) return;
+    g_st = st;
+    int done = 0, failed = 0;
+    char out[512], bad[200] = "";
+    for (int k = 0; k < n; k++) {
+        st->sel = ids[k];   /* l'icona e il nome nella pagina di avanzamento sono quelli dell'app in corso */
+        char title[96], args[128];
+        snprintf(title, sizeof title, L(T_UPDATING_N), k + 1, n);
+        snprintf(args, sizeof args, "install %s", idv[k]);
+        draw_progress(title, 0, names[k]);
+        int rc = run_client_c(args, out, sizeof out, title, 0);
+        if (rc == 0) { done++; changed = 1; draw_progress(title, 100, names[k]); if (!once) SDL_Delay(200); }
+        else { failed++; if (strlen(bad) + strlen(names[k]) + 3 < sizeof bad) snprintf(bad + strlen(bad), sizeof bad - strlen(bad), "%s%s", bad[0] ? ", " : "", names[k]); }
+    }
+    load_apps();
+    st->sel = sel0 < napp ? sel0 : 0; st->top = 0; st->focus = 0; clamp(st);
+    char m1[96], m2[240] = "";
+    snprintf(m1, sizeof m1, L(T_UPDALL_OK), done);
+    if (failed) snprintf(m2, sizeof m2, "%s: %s", (snprintf(q, sizeof q, L(T_UPDALL_FAIL), failed), q), bad);
+    draw_screen(st);
+    draw_modal(failed && !done ? L(T_WRONG) : m1, m2);
+    present();
+    wait_ok();
+}
+
 static void panel(int x, int y, int w, int h, const char *title) {
-    fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
-    fill(x, y, w, h, C_CARD);
+    if (look_round) r_box(x, y, w, h, 15, C_CARD, C_EDGE);
+    else { fill(x - 3, y - 3, w + 6, h + 6, C_BORDER);
+    fill(x, y, w, h, C_CARD); }
     draw_text(f_med, title, x + 16, y + 12, C_TEXT, 0);
     fill(x + 16, y + 40, w - 32, 1, C_BORDER);
 }
@@ -888,6 +1664,19 @@ static void about(State *st) {
     }
     snprintf(l[2], sizeof l[2], L(T_ABOUT_CAT), !strcmp(kind, "online") ? L(T_SRC_ONLINE) : !strcmp(kind, "cache") ? L(T_SRC_CACHE) : L(T_ABOUT_BUILTIN));
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
+    if (zy_look) {
+        zpanel(L(T_ABOUT), NULL);
+        int cy = zp_y0 + 36;
+        ztext(zf_head, l[0], W / 2, cy, Z_TEXT, 1);
+        int n = zwrap(zf_small, l[1], W / 2, cy + 26, 440, 3, 22, Z_SOFT, 1);
+        ztext(zf_small, l[2], W / 2, cy + 40 + n * 22 + 14, Z_SUB, 1);
+        ztext(zf_small, l[3], W / 2, cy + 40 + n * 22 + 42, Z_SUB, 1);
+        const char *k[1] = {"A"}, *lg[1] = {L(T_K_OK)};
+        zlegend(zp_cy, k, lg, 1);
+        present();
+        wait_ok();
+        return;
+    }
     draw_screen(st);
     int w = 500, h = 200, x = (W - w) / 2, y = (H - h) / 2;
     panel(x, y, w, h, L(T_ABOUT));
@@ -953,30 +1742,50 @@ static void icon_apply(void) {
 }
 
 /* schermata Impostazioni: lingua, tema, aggiorna lo store, informazioni */
+static void clamp(State *st);
 static void settings(State *st) {
     int sel = 0;
     for (;;) {
-        draw_screen(st);
-        int w = 470, h = 302, x = (W - w) / 2, y = (H - h) / 2;
-        panel(x, y, w, h, L(T_SETTINGS));
-        const char *label[5] = {L(T_LANGUAGE), L(T_THEME), L(T_PORTS_ROW), L(T_STORE_UPD), L(T_ABOUT)};
-        const char *val[5] = {lang ? "Italiano" : "English", theme == 3 ? L(T_THEME_CARD2) : theme == 2 ? L(T_THEME_CARD) : theme ? L(T_THEME_NEON) : L(T_THEME_TEAL), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
+        const char *label[6] = {L(T_LANGUAGE), L(T_THEME), L(T_STYLE), L(T_PORTS_ROW), L(T_STORE_UPD), L(T_ABOUT)};
+        const char *val[6] = {lang ? "Italiano" : "English", theme == 3 ? L(T_THEME_CARD2) : theme == 2 ? L(T_THEME_CARD) : theme ? L(T_THEME_NEON) : L(T_THEME_TEAL),
+                              look == 0 ? L(T_STYLE_NATIVE) : look == 2 ? L(T_STYLE_ROUND) : L(T_STYLE_SQUARE), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
         if (zy_env && !icon_tex) icon_apply();
-        for (int i = 0; i < 5; i++) {
+        if (zy_look) {
+            zpanel(L(T_SETTINGS), NULL);
+            for (int i = 0; i < 6; i++) {
+                zrow(i, i == sel, label[i], i < 4 ? val[i] : "", 0);
+                if (i == 3 && zy_env && icon_tex) {
+                    SDL_Rect d = {zp_x + zp_w - zp_pad - text_w(zf_row, val[i]) - 38, zp_y0 + i * ZROW_H + (ZROW_H - 30) / 2, 30, 30};
+                    SDL_RenderCopy(ren, icon_tex, NULL, &d);
+                }
+            }
+            const char *k[2] = {"A", "B"}, *lg[2] = {L(T_K_CHANGE), L(T_K_BACK)};
+            zlegend(zp_cy, k, lg, 2);
+            present();
+            goto zy_settings_input;
+        }
+        draw_screen(st);
+        int w = 470, h = 342, x = (W - w) / 2, y = (H - h) / 2;
+        panel(x, y, w, h, L(T_SETTINGS));
+        for (int i = 0; i < 6; i++) {
             int ry = y + 52 + i * 40;
-            if (i == sel) {
+            SDL_Color lc = C_TEXT, vc2 = i < 4 ? C_SELB : C_DIM;
+            if (i == sel && look_round) { r_rrect(x + 12, ry, w - 24, 34, 17, C_SEL); lc = vc2 = C_ONACC; }
+            else if (i == sel) {
                 fill(x + 12, ry, w - 24, 34, C_SEL);
                 frame(x + 12, ry, w - 24, 34, C_SELB);
             }
-            draw_text(f_norm, label[i], x + 24, ry + 8, C_TEXT, 0);
-            draw_text(f_norm, val[i], x + w - 24, ry + 8, i < 3 ? C_SELB : C_DIM, 1);
-            if (i == 2 && zy_env && icon_tex) {
+            if (look_round && i != sel) vc2 = C_DIM;
+            draw_text(f_norm, label[i], x + 24, ry + 8, lc, 0);
+            draw_text(f_norm, val[i], x + w - 24, ry + 8, vc2, 1);
+            if (i == 3 && zy_env && icon_tex) {
                 SDL_Rect d = {x + w - 24 - text_w(f_norm, val[i]) - 34, ry + 1, 32, 32};
                 SDL_RenderCopy(ren, icon_tex, NULL, &d);
             }
         }
         draw_text(f_small, L(T_HINT_SET), x + 16, y + h - 26, C_DIM, 0);
         present();
+        zy_settings_input:
         if (once) return;
         SDL_Event e;
         if (!SDL_WaitEvent(&e)) return;
@@ -986,7 +1795,7 @@ static void settings(State *st) {
         int act = (k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_LEFT || k == SDLK_RIGHT) && !e.key.repeat;
         if ((k == SDLK_ESCAPE || k == SDLK_F1) && !e.key.repeat) return;
         if (k == SDLK_UP && sel > 0) sel--;
-        else if (k == SDLK_DOWN && sel < 4) sel++;
+        else if (k == SDLK_DOWN && sel < 5) sel++;
         else if (act && sel == 0) {
             lang = !lang;
             save_cfg();
@@ -997,14 +1806,15 @@ static void settings(State *st) {
             /* la lista non si rilegge: le descrizioni nelle due lingue ci sono gia' */
         }
         else if (act && sel == 1) { { int n = zy_env ? 4 : 3; apply_theme((theme + (k == SDLK_LEFT ? n - 1 : 1)) % n); } save_cfg(); }
-        else if (act && sel == 2 && zy_env) {
+        else if (act && sel == 2) { apply_look((look + (k == SDLK_LEFT ? 2 : 1)) % 3); save_cfg(); st->top = 0; clamp(st); }   /* stile: nativo, classico squadrato, classico arrotondato */
+        else if (act && sel == 3 && zy_env) {
             icon_style = (icon_style + (k == SDLK_LEFT ? 2 : 1)) % 3;
             save_cfg();
             icon_apply();
         }
-        else if (act && sel == 2) { set_ports(!ports_on()); }
-        else if (act && sel == 3 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { store_update(st); }
-        else if (act && sel == 4 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { about(st); }
+        else if (act && sel == 3) { set_ports(!ports_on()); }
+        else if (act && sel == 4 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { store_update(st); }
+        else if (act && sel == 5 && (k == SDLK_RETURN || k == SDLK_KP_ENTER)) { about(st); }
     }
 }
 
@@ -1013,7 +1823,7 @@ static void clamp(State *st) {
     if (st->sel >= napp) st->sel = napp - 1;
     if (st->sel < 0) st->sel = 0;
     if (st->sel < st->top) st->top = st->sel;
-    if (st->sel >= st->top + VISIBLE) st->top = st->sel - VISIBLE + 1;
+    if (st->sel >= st->top + VIS_ROWS) st->top = st->sel - VIS_ROWS + 1;
 }
 
 static TTF_Font *open_font(int size) {
@@ -1093,6 +1903,8 @@ int main(int argc, char **argv) {
         return 3;
     }
 
+    round_fonts_init();   /* Lexend piccolo per il classico arrotondato */
+    zy_fonts();   /* i font ZyperOS servono allo stile nativo (si puo' cambiare nelle Impostazioni); se mancano si usano quelli dello store */
     zy_texts();
     load_cfg();
     crash_stage = 1;
@@ -1128,10 +1940,11 @@ int main(int argc, char **argv) {
         }
     }
     fprintf(stderr, "splash: logo %s, %u ms, driver %s\n", splash_ok ? "caricato" : "NON caricato", SDL_GetTicks() - t_splash, SDL_GetCurrentVideoDriver());
-    State st = {0, 0, 0, 0};
+    State st = {0, 0, 0, 0, 0};
     const char *e;
     if ((e = getenv("R36S_UI_SELECT"))) st.sel = atoi(e);
     if ((e = getenv("R36S_UI_FOCUS"))) st.focus = atoi(e);
+    if ((e = getenv("R36S_UI_SCROLL"))) st.dscroll = atoi(e);   /* prova: riga da cui parte la descrizione nel dettaglio (999 = in fondo) */
     clamp(&st);
 
     if (shot) { /* prova: una schermata su file e basta */
@@ -1140,7 +1953,12 @@ int main(int argc, char **argv) {
         if (getenv("R36S_UI_SPLASH")) splash(getenv("R36S_UI_SPLASH")[0] == '2' ? L(T_BYE) : L(T_LOADING));
         else if (open_ && !strcmp(open_, "settings")) settings(&st);
         else if (open_ && !strcmp(open_, "about")) about(&st);
-        else if (open_ && !strcmp(open_, "confirm")) confirm(&st, "Install OpenHomeNX?", "You will find it in Ports");
+        else if (open_ && !strcmp(open_, "confirm")) { zm_title = L(T_INSTALL); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_sel = getenv("R36S_UI_SEL") ? atoi(getenv("R36S_UI_SEL")) : 1; zm_kind = 1; draw_screen(&st); draw_modal("Install OpenHomeNX?", L(T_IN_PORTS)); zm_kind = 0; }
+        else if (open_ && !strcmp(open_, "confirm-remove")) { zm_title = L(T_REMOVE); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_lose = 1; zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Remove OpenHomeNX?", L(T_FILES_DEL)); zm_kind = 0; }
+        else if (open_ && !strcmp(open_, "progress")) { g_st = &st; g_cancel_hint = getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) < CANCEL_UNTIL : 1; draw_progress(getenv("R36S_UI_TITLE") ? getenv("R36S_UI_TITLE") : L(T_INSTALLING), getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) : 45, getenv("R36S_UI_TEXT") ? getenv("R36S_UI_TEXT") : "Toolbox"); }
+        else if (open_ && !strcmp(open_, "confirm-updall")) { zm_title = L(T_UPDALL); zm_word = L(T_UPDATE); zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Update all", apps[0].desc); zm_kind = 0; }
+        else if (open_ && !strcmp(open_, "done")) { draw_screen(&st); draw_modal(L(T_INSTALLED_OK), L(T_SEE_ES)); }
+        else if (open_ && !strcmp(open_, "error")) { draw_screen(&st); draw_modal(L(T_WRONG), L(T_CHECK_NET)); }
         else draw_screen(&st);
         SDL_RenderPresent(ren);
         SDL_SaveBMP(shot_surf, shot);
@@ -1196,15 +2014,18 @@ int main(int argc, char **argv) {
                 if (st.focus == 0) {
                     if (k == SDLK_UP) st.sel--;
                     else if (k == SDLK_DOWN) st.sel++;
-                    else if (k == SDLK_PAGEUP) st.sel -= VISIBLE;
-                    else if (k == SDLK_PAGEDOWN) st.sel += VISIBLE;
+                    else if (k == SDLK_PAGEUP) st.sel -= VIS_ROWS;
+                    else if (k == SDLK_PAGEDOWN) st.sel += VIS_ROWS;
                     else if (k == SDLK_F1 && !ev.key.repeat) settings(&st); /* Start: il launcher lo mappa su F1 */
-                    else if (k == SDLK_RIGHT && napp > 0) { st.focus = 1; st.btn = primary_index(&apps[st.sel]); }
-                    else if (enter && napp > 0 && !ev.key.repeat) do_action(&st, 0);
+                    else if (k == SDLK_x && !ev.key.repeat && count_updates()) update_all(&st);   /* X: aggiorna tutte le app con una nuova versione */
+                    else if (k == SDLK_RIGHT && napp > 0 && 1) { st.focus = 1; st.dscroll = 0; st.btn = primary_index(&apps[st.sel]); }
+                    else if (enter && napp > 0 && !ev.key.repeat) { if (zy_look) { st.focus = 1; st.dscroll = 0; st.btn = primary_index(&apps[st.sel]); } else do_action(&st, 0); }
                     else if (k == SDLK_ESCAPE && !ev.key.repeat) run = 0;
                 } else {
                     int kinds[3], n = buttons(&apps[st.sel], kinds);
                     if (k == SDLK_F1 && !ev.key.repeat) settings(&st);
+                    else if (zy_look && k == SDLK_UP) { if (st.dscroll > 0) st.dscroll--; }
+                    else if (zy_look && k == SDLK_DOWN) st.dscroll++;   /* il disegno lo ferma all'ultima riga */
                     else if (k == SDLK_LEFT) { if (st.btn > 0) st.btn--; else st.focus = 0; }
                     else if (k == SDLK_RIGHT) { if (st.btn < n - 1) st.btn++; }
                     else if (k == SDLK_ESCAPE && !ev.key.repeat) st.focus = 0;
