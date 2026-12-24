@@ -23,6 +23,14 @@
 - **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
 - Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
 
+## Store 1.5.0
+- **Fix TrimUI Brick**: lo store non partiva sulla Brick. Su ZyperOS ora usa il driver video che il sistema sceglie per ogni console (`pvrfb` sulla Brick, `kmsdrm` sull'R36S); se SDL non parte riprova con `kmsdrm` e poi col default. Non scrive piu' su `/dev/tty1` se non c'e' (la Brick non ha terminale: il messaggio "Installa prima PortMaster" lo disegna la finestra).
+- **crash.log**: se lo store si chiude male su ZyperOS scrive `crash.log` nella sua cartella (il precedente diventa `crash.log.1`) con versione, console, driver provati, librerie mancanti e ultime righe del log. Si puo' mandare cosi' com'e', senza dati personali. Se il programma cade, in `ui.log` resta la riga `crash: signal N`.
+- **Grafica nativa ZyperOS**: tre stili (lista ZyperOS, classico quadrato, classico arrotondato) e quattro temi (Teal, Neon, Accent di sistema, Cartone terracotta). Il nome resta R36S Store.
+- Pagina dettaglio: le descrizioni lunghe scorrono con Su/Giu; pallino arancione per gli aggiornamenti.
+- **Aggiorna tutto** sul tasto X, mostrato nella legenda quando c'e' un'app da aggiornare.
+- Provato in Docker aarch64 con una Brick simulata; su una Brick vera non ancora provato.
+
 ## Store 1.4.6
 - **Controllo di compatibilita' sulla console**: prima di installare un'app che non abbiamo provato su questo sistema, lo store guarda dentro il pacchetto: le librerie che servono ai programmi e se questo sistema le ha, la CPU per cui sono compilati e gli script che usano cose solo di dArkOS. Se trova problemi lo dice ("Potrebbe non funzionare su questo sistema") e si puo' installare comunque. Le app gia' provate sul tuo sistema non ricevono l'avviso.
 - Nuovo slogan: "The handheld app store" (schermata di avvio e di uscita, Informazioni, README).
