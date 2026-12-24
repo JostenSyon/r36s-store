@@ -29,6 +29,7 @@
 - **Grafica nativa ZyperOS**: tre stili (lista ZyperOS, classico quadrato, classico arrotondato) e quattro temi (Teal, Neon, Accent di sistema, Cartone terracotta). Il nome resta R36S Store.
 - Pagina dettaglio: le descrizioni lunghe scorrono con Su/Giu; pallino arancione per gli aggiornamenti.
 - **Aggiorna tutto** sul tasto X, mostrato nella legenda quando c'e' un'app da aggiornare.
+- **Informazioni**: ora ha l'icona dello store, il titolo con la versione, la descrizione, "by JostenSyon" e il link github.com/JostenSyon/r36s-store, come nelle altre nostre app (nei tre stili).
 - **Schermi di altra forma**: nello stile lista ZyperOS la tela segue lo schermo come in ZyperOS (16:9 piu' larga, 1:1 piu' alta con piu' righe; il pannello resta al centro, largo al massimo 610 px). Sul 4:3 (R36S, Brick) nulla cambia. I due stili classici restano 640x480 al centro, con le bande del colore di fondo. Provato nell'emulatore e in Docker a 1024x768, 1280x720 e 720x720; su una console con schermo 16:9 o quadrato non ancora provato.
 - **Avvio**: durante il caricamento del catalogo (dalla rete, anche 10 secondi) la schermata di avvio resta viva con una barra che scorre, invece dello schermo nero.
 - Provato in Docker aarch64 con una Brick simulata; su una Brick vera non ancora provato.

@@ -1698,6 +1698,28 @@ static void panel(int x, int y, int w, int h, const char *title) {
     fill(x + 16, y + 40, w - 32, 1, C_BORDER);
 }
 
+/* icona dello store per Informazioni: store-icon.png accanto al client (e' quella del pacchetto); se manca, l'icona scelta per ZyperOS; se manca anche quella, niente */
+static SDL_Texture *about_icon(void) {
+    static SDL_Texture *t = NULL;
+    static int tried = 0;
+    if (tried) return t;
+    tried = 1;
+    char path[PATH_MAX + 32];
+    snprintf(path, sizeof path, "%s", client);
+    char *sl = strrchr(path, '/');
+    snprintf(sl ? sl + 1 : path, 32, "store-icon.png");
+    SDL_Surface *su = IMG_Load(path);
+    if (!su && zy_env) su = IMG_Load(ZY_ICON);
+    if (!su) return NULL;
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");   /* 256 px ridotta a 64: morbida */
+    t = SDL_CreateTextureFromSurface(ren, su);
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    SDL_FreeSurface(su);
+    return t;
+}
+
+#define ABOUT_BY "by JostenSyon"
+#define ABOUT_LINK "github.com/JostenSyon/r36s-store"
 static void about(State *st) {
     char l[4][200];
     snprintf(l[0], sizeof l[0], L(T_ABOUT_VER), store_version);
@@ -1713,13 +1735,23 @@ static void about(State *st) {
     }
     snprintf(l[2], sizeof l[2], L(T_ABOUT_CAT), !strcmp(kind, "online") ? L(T_SRC_ONLINE) : !strcmp(kind, "cache") ? L(T_SRC_CACHE) : L(T_ABOUT_BUILTIN));
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
-    if (zy_look) {
+    SDL_Texture *ic = about_icon();
+    if (zy_look) {   /* come Informazioni della Toolbox: icona, titolo con versione, descrizione, by, link */
         zrows_max = 6; zpanel(L(T_ABOUT), NULL); zrows_max = 99;
-        int cy = zp_y0 + 36;
-        ztext(zf_head, l[0], W / 2, cy, Z_TEXT, 1);
-        int n = zwrap(zf_small, l[1], W / 2, cy + 26, 440, 3, 22, Z_SOFT, 1);
-        ztext(zf_small, l[2], W / 2, cy + 40 + n * 22 + 14, Z_SUB, 1);
-        ztext(zf_small, l[3], W / 2, cy + 40 + n * 22 + 42, Z_SUB, 1);
+        int cx = W / 2, y = zp_y0 + 2;
+        if (ic) { SDL_Rect d = {cx - 32, y, 64, 64}; SDL_RenderCopy(ren, ic, NULL, &d); }
+        y += ic ? 64 + 20 : 20;
+        ztext(zf_head, l[0], cx, y, Z_TEXT, 1);
+        y += 24;
+        int n = zwrap(zf_small, l[1], cx, y, 440, 3, 20, Z_SOFT, 1);
+        y += n * 20 + 16;
+        ztext(zf_meta, ABOUT_BY, cx, y, Z_TEXT, 1);
+        y += 24;
+        ztext(zf_small, ABOUT_LINK, cx, y, Z_SUB, 1);
+        y += 24;
+        ztext(zf_tiny, l[2], cx, y, Z_SUB, 1);
+        y += 18;
+        ztext(zf_tiny, l[3], cx, y, Z_SUB, 1);
         const char *k[1] = {"A"}, *lg[1] = {L(T_K_OK)};
         zlegend(zp_cy, k, lg, 1);
         present();
@@ -1727,11 +1759,17 @@ static void about(State *st) {
         return;
     }
     draw_screen(st);
-    int w = 500, h = 200, x = (W - w) / 2, y = (H - h) / 2;
+    int w = 580, h = 300, x = (W - w) / 2, y = (H - h) / 2;
     panel(x, y, w, h, L(T_ABOUT));
-    for (int i = 0; i < 4; i++) {
-        fit(f_norm, l[i], w - 32);
-        draw_text(f_norm, l[i], x + 16, y + 54 + i * 28, i == 0 ? C_SELB : C_TEXT, 0);
+    int cx = x + w / 2, ty = y + 52;
+    if (ic) { SDL_Rect d = {cx - 32, ty, 64, 64}; SDL_RenderCopy(ren, ic, NULL, &d); ty += 72; }
+    const char *tx[5] = {l[0], l[1], ABOUT_BY, ABOUT_LINK, l[2]};
+    for (int i = 0; i < 6; i++) {
+        const char *t = i < 5 ? tx[i] : l[3];
+        char b[200];
+        snprintf(b, sizeof b, "%s", t);
+        fit(f_norm, b, w - 32);
+        draw_text(f_norm, b, cx - text_w(f_norm, b) / 2, ty + i * 24, i == 0 ? C_SELB : i == 3 || i >= 4 ? C_DIM : C_TEXT, 0);
     }
     present();
     wait_ok();
