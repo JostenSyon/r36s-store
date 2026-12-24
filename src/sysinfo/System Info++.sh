@@ -13,7 +13,35 @@ if [ -d /mnt/SDCARD/ZyperOS ] && [ "${SYSINFO_ONCE:-}" != "1" ]; then
   printf '%s\n' "$L" > /tmp/gamecontrollerdb.txt
   export SDL_GAMECONTROLLERCONFIG_FILE=/tmp/gamecontrollerdb.txt R36S_PAD=1
   bash "$D/zyper-check-update.sh" > /dev/null 2>&1 &   # ultima versione di ZyperOS da GitHub, in cache un'ora
-  SDL_VIDEODRIVER=kmsdrm "$D/sysinfo-ui" "$D" < /dev/null > "$D/ui.log" 2>&1
+  # video: il driver lo sceglie ZyperOS per ogni console (device.sh: pvrfb sulla Brick, kmsdrm sull'R36S); kmsdrm solo se nessuno l'ha impostato.
+  # Se SDL non parte (uscita 3) si prova con gli altri, poi con quello di default di SDL.
+  ZY_DRV="${SDL_VIDEODRIVER:-}"; TRIED=""
+  for DRV in "${SDL_VIDEODRIVER:-kmsdrm}" kmsdrm "-"; do
+    case " $TRIED " in *" $DRV "*) continue ;; esac
+    TRIED="$TRIED $DRV"
+    if [ "$DRV" = "-" ]; then unset SDL_VIDEODRIVER; else export SDL_VIDEODRIVER="$DRV"; fi
+    "$D/sysinfo-ui" "$D" < /dev/null > "$D/ui.log" 2>&1
+    RC=$?
+    [ "$RC" = 3 ] || break
+  done
+  # se si e' chiuso male scrive crash.log (ultimo + .1): si puo' mandare cosi', senza dati personali
+  if [ "$RC" != 0 ]; then
+    CRASH="$D/crash.log"; [ -f "$CRASH" ] && mv -f "$CRASH" "$CRASH.1"
+    {
+      echo "System Info++ crash report"
+      echo "date: $(date '+%F %T')"
+      echo "version: $(head -1 "$D/version.txt" 2>/dev/null)"
+      echo "exit code: $RC$( [ "$RC" -gt 128 ] 2>/dev/null && echo " (signal $((RC - 128)): $(kill -l $((RC - 128)) 2>/dev/null))" )"
+      echo "device: $(. /mnt/SDCARD/ZyperOS/portmaster/device.txt > /dev/null 2>&1; printf '%s' "${PM_NAME:-unknown}") ($(uname -m), kernel $(uname -r))"
+      echo "video drivers tried:$TRIED (system said: '${ZY_DRV:-}')"
+      echo "gamecontroller line: $( [ -s /tmp/gamecontrollerdb.txt ] && echo present || echo missing )"
+      echo "--- missing libraries"
+      if command -v ldd > /dev/null 2>&1; then ldd "$D/sysinfo-ui" 2>&1 | grep -i "not found" || echo none; else echo "(no ldd)"; fi
+      echo "--- ui.log (last 40 lines)"; tail -n 40 "$D/ui.log" 2>/dev/null
+      echo "--- kernel (last relevant lines)"
+      dmesg 2> /dev/null | grep -iE 'segfault|sysinfo-ui|killed process|out of memory|drm|pvr|mali|fb[0-9]|sdl' | tail -n 15
+    } > "$CRASH" 2>&1
+  fi
   exit 0
 fi
 if [ "${SYSINFO_ONCE:-}" != "1" ] && [ "$(id -u)" -ne 0 ]; then exec sudo -- "$0" "$@"; fi
