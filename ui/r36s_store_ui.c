@@ -31,8 +31,11 @@
 /* nome mostrato: una sola riga da cambiare per un rebrand (il nome del file R36S Store.sh NON cambia) */
 #define STORE_NAME "R36S Store"
 
-#define W 640
-#define H 480
+/* tela logica: 640x480 (4:3: R36S, Brick). Nello stile nativo segue la forma dello schermo come ZyperOS (16:9 piu' larga, 1:1 piu' alta);
+ * i due stili classici restano sempre 640x480 al centro, con le bande riempite del colore di fondo. W e H sono la tela in uso. */
+static int W = 640, H = 480;
+static int phys_w = 640, phys_h = 480;   /* misura vera dello schermo */
+static int LW = 640, LH = 480;   /* la tela dello stile nativo per lo schermo di questa console */
 #define MAX_APPS 64
 #define LIST_X 14
 #define LIST_Y 48
@@ -67,7 +70,8 @@ static int theme = 0;
 static int look = 0, look_round = 0, zy_look = 0;   /* stile: 0 lista ZyperOS nativa, 1 classico squadrato, 2 classico arrotondato (R36S_LOOK=zyperos|square|round); zy_look = stile nativo; look_round = angoli tondi nel classico */
 static void apply_theme(int t);
 static void round_fonts(void);
-static void apply_look(int l) { look = l < 0 || l > 2 ? 1 : l; zy_look = look == 0; look_round = look == 2; round_fonts(); apply_theme(theme); }
+static void canvas_apply(void);
+static void apply_look(int l) { look = l < 0 || l > 2 ? 1 : l; zy_look = look == 0; look_round = look == 2; canvas_apply(); round_fonts(); apply_theme(theme); }
 #define RGB(r, g, b) ((SDL_Color){r, g, b, 255})
 
 static SDL_Color accent = {172, 78, 46, 255};   /* accent del tema Cartone: terracotta; su ZyperOS quello scelto nel sistema (R36S_ACCENT=r,g,b) */
@@ -307,6 +311,21 @@ static void save_cfg(void) {
 
 static void set_color(SDL_Color c) { SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, c.a); }
 
+static void canvas_for(int w, int h) {   /* come canvas_for() del Toolbox */
+    if (w < 1 || h < 1) { LW = 640; LH = 480; return; }
+    if (w * 3 >= h * 4) { LH = 480; LW = (480 * w + h / 2) / h; if (LW < 640) LW = 640; }   /* piu' largo di 4:3 */
+    else { LW = 640; LH = (640 * h + w / 2) / w; if (LH < 480) LH = 480; }   /* piu' stretto */
+}
+static void canvas_apply(void) {
+    W = zy_look ? LW : 640; H = zy_look ? LH : 480;
+    if (ren) SDL_RenderSetLogicalSize(ren, W, H);
+}
+static void clear_all(SDL_Color c) {   /* tutto lo schermo, bande comprese, del colore di fondo */
+    SDL_RenderSetLogicalSize(ren, 0, 0);
+    SDL_SetRenderDrawColor(ren, c.r, c.g, c.b, 255);
+    SDL_RenderClear(ren);
+    SDL_RenderSetLogicalSize(ren, W, H);
+}
 static void zrr(int x, int y, int w, int h, int rad, SDL_Color c, int a);
 static void zring(int x, int y, int w, int h, int rad, SDL_Color c);
 static void fill(int x, int y, int w, int h, SDL_Color c) {
@@ -393,8 +412,7 @@ static void splash(const char *msg) {
     snprintf(path, sizeof path, "%s", client);
     char *sl = strrchr(path, '/');
     snprintf(sl ? sl + 1 : path, 32, "splash-logo.png");
-    set_color(bg);
-    SDL_RenderClear(ren);
+    clear_all(bg);
     SDL_Surface *s = IMG_Load(bag ? ZY_ICON : path);
     splash_ok = s != NULL;
     if (s) {
@@ -473,7 +491,7 @@ static int draw_wrapped(TTF_Font *f, const char *s, int x, int y, int maxw, int 
     return lines;
 }
 
-#define VIS_ROWS (zy_look ? 6 : VISIBLE)
+#define VIS_ROWS (zy_look ? 6 + (H - 480) / 40 : VISIBLE)
 typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
@@ -761,8 +779,8 @@ static void r_background(void) {
         if (key) bg = cardboard_tex(C_BG);
         bgkey = key;
     }
+    clear_all(C_BG);
     if (bg) SDL_RenderCopy(ren, bg, NULL, NULL);
-    else { set_color(C_BG); SDL_RenderClear(ren); }
 }
 
 static int primary_index(App *a) { return a->launch[0] ? 1 : 0; }
@@ -792,6 +810,7 @@ static SDL_Color Z_BG, Z_PANEL, Z_TEXT, Z_SUB, Z_SOFT, Z_LINE, Z_BADGE, Z_PILL, 
 #define ZU(n) ((int)((n) * 0.625f + 0.5f))   /* la tela di ZyperOS e' 1024x768: 640x480 = 0,625 px per unita' */
 #define ZHEX(v) RGB((v) >> 16, ((v) >> 8) & 255, (v) & 255)
 #define ZROWS 6
+static int zrows = ZROWS, zrows_max = 99;   /* righe del pannello: 6 piu' quelle che la tela alta puo' contenere (zrows_max le limita per Impostazioni e Informazioni) */
 static int zrow_h = ZU(72), zp_top = 0;   /* altezza riga e y del pannello: la pagina elenco li stringe per far posto alla descrizione */
 #define ZROW_H zrow_h
 
@@ -977,11 +996,12 @@ static int zp_x, zp_w, zp_pad, zp_y0, zp_rule, zp_cy;   /* geometria dell'ultimo
 
 /* cornice di una pagina: stessa dimensione e proporzioni della Toolbox (6 righe da 72 unita') */
 static void zpanel(const char *title, const char *right) {
-    int pad = ZU(56), pw = ZU(976), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
+    int pad = ZU(56), pw = W - ZU(48) > ZU(976) ? ZU(976) : W - ZU(48), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
     int head_h = 34 + pad, co = head_h + pad / 2;   /* banda del titolo = riga del ruolo label (34 px) + pad */
-    int ph = co + ZROWS * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
-    set_color(Z_BG);
-    SDL_RenderClear(ren);
+    zrows = ZROWS + (H - 480) / ZROW_H;
+    if (zrows > zrows_max) zrows = zrows_max;
+    int ph = co + zrows * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
+    clear_all(Z_BG);
     for (int k = 3; k >= 1; k--) zrr(px - k, py + 2 + k, pw + 2 * k, ph, rad + k, RGB(0, 0, 0), z_dark ? 20 : 7);
     zrr(px, py, pw, ph, rad, Z_LINE, 255);
     zrr(px + fr, py + fr, pw - 2 * fr, ph - 2 * fr, rad - fr, Z_PANEL, 255);
@@ -992,9 +1012,9 @@ static void zpanel(const char *title, const char *right) {
     ztext(zf_head, t, px + pw / 2, ty, Z_SOFT, 1);
     if (right) ztext(zf_small, right, px + pw - pad, ty, Z_SUB, 2);   /* contatore o tipo, meta text-dim a destra del titolo */
     fill(px + pad, py + head_h, pw - 2 * pad, 2, Z_LINE);
-    zp_rule = py + co + ZROWS * ZROW_H;
+    zp_rule = py + co + zrows * ZROW_H;
     zp_x = px; zp_w = pw; zp_pad = pad; zp_y0 = py + co;
-    zp_cy = 450;   /* centro della legenda: DS_FOOT_Y = 720 u = 450 px, sotto il pannello */
+    zp_cy = H - 30;   /* centro della legenda: DS_FOOT_Y = 720 u = 450 px, sotto il pannello */
 }
 
 /* una riga della lista; dot: 0 niente, 1 verde (installata), 2 avviso (aggiornabile) a sinistra del valore */
@@ -1027,7 +1047,7 @@ static void zy_list_page(State *st) {
     zpanel(STORE_NAME, cnt);
     zrow_h = 40;
     if (napp <= 0) ztext(zf_row, L(T_NOAPPS), W / 2, zp_y0 + 3 * ZROW_H, Z_SUB, 1);
-    for (int r = 0; r < ZROWS && st->top + r < napp; r++) {
+    for (int r = 0; r < zrows && st->top + r < napp; r++) {
         App *a = &apps[st->top + r];
         char vb[40];
         snprintf(vb, sizeof vb, "%s", a->version);
@@ -1036,7 +1056,7 @@ static void zy_list_page(State *st) {
         zrow(r, st->top + r == st->sel, a->name, vb, !a->installed[0] ? 0 : strcmp(a->status, "update") == 0 ? 2 : 1);
     }
     if (st->top > 0) zarrow(zp_y0 - 8, 1);
-    if (st->top + ZROWS < napp) zarrow(zp_rule + 8, 0);
+    if (st->top + zrows < napp) zarrow(zp_rule + 8, 0);
     if (napp > 0) {   /* descrizione dell'app scelta: riquadro fisso sotto l'elenco, 3 righe al massimo, "..." se e' piu' lunga */
         App *a = &apps[st->sel];
         int bx = zp_x + zp_pad, bw = zp_w - 2 * zp_pad;
@@ -1093,7 +1113,7 @@ static void zy_detail_page(State *st) {
             cx += tw + 24;
         }
     }
-    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + ZROWS * ZROW_H - bh - 2;
+    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + zrows * ZROW_H - bh - 2;
     int dy = (a->tested[0] ? yy + 12 : yy - 11) + 8;   /* la descrizione sta sotto l'ultima riga e sopra i pulsanti */
     if (dy < y0 + 4 + isz + 8) dy = y0 + 4 + isz + 8;
     static char dl[ZL_N][160];
@@ -1171,30 +1191,30 @@ static void zy_modal(const char *l1, const char *l2) {
 
 /* avanzamento: pagina intera su ground come System Update (F.1): titolo label text-soft, barra 11 px track + accent-ink da x 56 a 584 px, sotto testo e percentuale in meta text-dim */
 static void zy_progress(const char *title, int pct, const char *text, int cancel_hint) {
-    set_color(Z_BG);
-    SDL_RenderClear(ren);
-    ztext(zf_head, title, W / 2, ZU(66), Z_SOFT, 1);
+    clear_all(Z_BG);
+    int xo = (W - 640) / 2, yo = (H - 480) / 2;   /* sulla tela piu' grande la pagina sta al centro (a 640x480 e' 0) */
+    ztext(zf_head, title, W / 2, ZU(66) + yo, Z_SOFT, 1);
     if (g_st && napp > 0) {
         App *a = &apps[g_st->sel];
         SDL_Texture *t = icon_of(a);
-        SDL_Rect ir = {W / 2 - 48, 92, 96, 96};
+        SDL_Rect ir = {W / 2 - 48, 92 + yo, 96, 96};
         if (t) SDL_RenderCopy(ren, t, NULL, &ir);
         else zrr(ir.x, ir.y, 96, 96, ZU(28), Z_BADGE, 255);
         char nm[80];
         snprintf(nm, sizeof nm, "%s", a->name);
         fit(zf_title, nm, W - 120);
-        ztext(zf_title, nm, W / 2, 222, Z_TEXT, 1);
+        ztext(zf_title, nm, W / 2, 222 + yo, Z_TEXT, 1);
     }
-    int bx = ZU(90), bw = ZU(934) - bx, by = ZU(572), bh = ZU(18);
+    int bx = ZU(90) + xo, bw = ZU(934) - ZU(90), by = ZU(572) + yo, bh = ZU(18);
     zrr(bx, by, bw, bh, bh / 2, Z_TRACK, 255);
     if (pct > 0) zrr(bx, by, bw * pct / 100 < bh ? bh : bw * pct / 100, bh, bh / 2, Z_INK, 255);
     char b[160], pc[8];
     snprintf(b, sizeof b, "%s", text);
     snprintf(pc, sizeof pc, "%d%%", pct);
     fit(zf_meta, b, bw - 90);
-    ztext(zf_meta, b, bx, ZU(626), Z_SUB, 0);
-    ztext(zf_meta, pc, bx + bw, ZU(626), Z_SUB, 2);
-    if (cancel_hint) { const char *k[1] = {"B"}, *l[1] = {L(T_K_CANCEL)}; zlegend(450, k, l, 1); }
+    ztext(zf_meta, b, bx, ZU(626) + yo, Z_SUB, 0);
+    ztext(zf_meta, pc, bx + bw, ZU(626) + yo, Z_SUB, 2);
+    if (cancel_hint) { const char *k[1] = {"B"}, *l[1] = {L(T_K_CANCEL)}; zlegend(H - 30, k, l, 1); }
 }
 
 static void rz_screen(State *st) {
@@ -1318,8 +1338,7 @@ static void rz_screen(State *st) {
 static void draw_screen(State *st) {
     if (zy_look) { zy_screen(st); return; }
     if (look_round) { rz_screen(st); return; }
-    set_color(C_BG);
-    SDL_RenderClear(ren);
+    clear_all(C_BG);
 
     /* barra in alto (nel tema Cartone: striscia di cartone con la linea tratteggiata da strappare) */
     SDL_Color hd = theme >= 2 ? RGB(96, 72, 46) : C_DIM;
@@ -1695,7 +1714,7 @@ static void about(State *st) {
     snprintf(l[2], sizeof l[2], L(T_ABOUT_CAT), !strcmp(kind, "online") ? L(T_SRC_ONLINE) : !strcmp(kind, "cache") ? L(T_SRC_CACHE) : L(T_ABOUT_BUILTIN));
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
     if (zy_look) {
-        zpanel(L(T_ABOUT), NULL);
+        zrows_max = 6; zpanel(L(T_ABOUT), NULL); zrows_max = 99;
         int cy = zp_y0 + 36;
         ztext(zf_head, l[0], W / 2, cy, Z_TEXT, 1);
         int n = zwrap(zf_small, l[1], W / 2, cy + 26, 440, 3, 22, Z_SOFT, 1);
@@ -1781,7 +1800,7 @@ static void settings(State *st) {
                               look == 0 ? L(T_STYLE_NATIVE) : look == 2 ? L(T_STYLE_ROUND) : L(T_STYLE_SQUARE), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
         if (zy_env && !icon_tex) icon_apply();
         if (zy_look) {
-            zpanel(L(T_SETTINGS), NULL);
+            zrows_max = 6; zpanel(L(T_SETTINGS), NULL); zrows_max = 99;
             for (int i = 0; i < 6; i++) {
                 zrow(i, i == sel, label[i], i < 4 ? val[i] : "", 0);
                 if (i == 3 && zy_env && icon_tex) {
@@ -1904,7 +1923,10 @@ int main(int argc, char **argv) {
     if (shot) {
         /* prova senza schermo: renderer software che disegna su una superficie (la lettura dei pixel dal
          * renderer della SDL della console va in crash). */
-        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, W, H, 32, SDL_PIXELFORMAT_ARGB8888);
+        int pw = 640, ph = 480;
+        if (getenv("R36S_UI_PANEL")) sscanf(getenv("R36S_UI_PANEL"), "%dx%d", &pw, &ph);   /* prova: schermo di un'altra misura */
+        phys_w = pw; phys_h = ph;
+        shot_surf = SDL_CreateRGBSurfaceWithFormat(0, pw, ph, 32, SDL_PIXELFORMAT_ARGB8888);
         ren = shot_surf ? SDL_CreateSoftwareRenderer(shot_surf) : NULL;
         if (!ren) return 3;
     } else {
@@ -1912,7 +1934,7 @@ int main(int argc, char **argv) {
 #ifndef __APPLE__
         wf = SDL_WINDOW_FULLSCREEN_DESKTOP;
 #endif
-        win = SDL_CreateWindow(STORE_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, W, H, wf);
+        win = SDL_CreateWindow(STORE_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 640, 480, wf);
         if (!win) {
             fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
             return 3;
@@ -1921,7 +1943,10 @@ int main(int argc, char **argv) {
         if (!ren) ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_SOFTWARE);
         if (!ren) return 3;
     }
-    SDL_RenderSetLogicalSize(ren, W, H);
+    if (!shot) SDL_GetRendererOutputSize(ren, &phys_w, &phys_h);
+    canvas_for(phys_w, phys_h);
+    canvas_apply();
+    fprintf(stderr, "schermo %dx%d, tela nativa %dx%d\n", phys_w, phys_h, LW, LH);
     SDL_ShowCursor(SDL_DISABLE);
 
     f_small = open_font(12);
