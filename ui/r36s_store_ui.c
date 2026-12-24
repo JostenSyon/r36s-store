@@ -1030,8 +1030,18 @@ static TTF_Font *open_font(int size) {
     return NULL;
 }
 
+static volatile int crash_stage = 0;   /* 0 avvio, 1 caricamento, 2 interfaccia in uso */
+/* se il programma cade, una riga in stderr (-> ui.log) dice quale segnale e a che punto; poi launcher.sh scrive crash.log */
+static void on_crash(int sig) {
+    char m[64];
+    int n = snprintf(m, sizeof m, "crash: signal %d, page %d\n", sig, crash_stage);
+    if (n > 0) { ssize_t r = write(2, m, (size_t)n); (void)r; }
+    _exit(128 + sig);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
+    signal(SIGSEGV, on_crash); signal(SIGBUS, on_crash); signal(SIGFPE, on_crash); signal(SIGABRT, on_crash); signal(SIGILL, on_crash);
     const char *envc = getenv("R36S_CLIENT");
     if (envc && *envc) {
         snprintf(client, sizeof client, "%s", envc);
@@ -1085,6 +1095,15 @@ int main(int argc, char **argv) {
 
     zy_texts();
     load_cfg();
+    crash_stage = 1;
+    {   /* R36S_UI_NOTICE: solo un messaggio per 5 s (il launcher lo usa dove non c'e' terminale), poi esce */
+        const char *nt = getenv("R36S_UI_NOTICE");
+        if (nt && *nt) {
+            Uint32 t0 = SDL_GetTicks();
+            while (SDL_GetTicks() - t0 < 5000) { SDL_PumpEvents(); splash(nt); SDL_Delay(100); }
+            return 0;
+        }
+    }
     {   /* versione dello store (file accanto al client) */
         char vp[PATH_MAX + 32];
         snprintf(vp, sizeof vp, "%s", client);
@@ -1144,6 +1163,7 @@ int main(int argc, char **argv) {
             SDL_PushEvent(&pe);
         }
     }
+    crash_stage = 2;
     if (!getenv("R36S_UI_KEYS")) {
         char o[200] = "", m[128];
         /* nuova versione dello store? (controllo veloce, 3 s al massimo) */

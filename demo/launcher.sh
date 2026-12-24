@@ -8,14 +8,16 @@ export TERM=linux
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export R36S_SELF="$HERE/$(basename "$0")"  # il file unico: lo usa "Aggiorna lo store"
 DIR="$HERE/r36s-store"
-printf "\033c" > /dev/tty1
-stty -F /dev/tty1 -echo 2>/dev/null   # i tasti premuti non devono comparire a schermo sul terminale
+# /dev/tty1: scrivere solo se c'e' e si puo' (la TrimUI Brick non ha terminale: CUR_TTY=/dev/null in portmaster/device.txt)
+ttyw() { [ -w /dev/tty1 ] && printf "$@" > /dev/tty1; return 0; }
+ttyw "\033c"
+[ -w /dev/tty1 ] && stty -F /dev/tty1 -echo 2>/dev/null   # i tasti premuti non devono comparire a schermo sul terminale
 # estrae il client incluso in questo file (ad ogni avvio: sempre aggiornato)
 mkdir -p "$DIR"
 if [ "$R36S_ENV" = zyperos ]; then exec >> "$DIR/run.log" 2>&1; echo "=== $(date '+%F %T') avvio ($0)"; set -x; fi  # su ZyperOS ogni passo resta scritto in run.log
 N=$(awk '/^__PAYLOAD__$/{print NR+1; exit}' "$0")
 untar() { if [ "$R36S_ENV" = zyperos ]; then tar xzf - -C "$DIR"; else tar xz --no-same-owner --no-same-permissions -m -C "$DIR"; fi; }  # il tar di busybox non ha le opzioni lunghe
-tail -n +"$N" "$0" | untar || { echo "Extraction error / Errore estrazione" > /dev/tty1; sleep 3; exit 1; }
+tail -n +"$N" "$0" | untar || { echo "Extraction error / Errore estrazione"; ttyw "Extraction error / Errore estrazione\n"; sleep 3; exit 1; }
 # ---- ZyperOS: l'icona dello store nello scaffale Ports ha l'accent scelto in MENU > Display > Theme ----
 if [ "$R36S_ENV" = zyperos ] && [ -f "$DIR/make_icon.py" ]; then
   mkdir -p "$HERE/images" && ICON=$(sed -n 's/^icon=//p' "$HOME/.r36s-store.cfg" 2>/dev/null | head -1); python3 "$DIR/make_icon.py" "$HERE/images/R36S Store-image.png" auto "${ICON:-kraft}" || true
@@ -45,7 +47,14 @@ zy_pad() {
 zy_keys() {
   PM=/mnt/SDCARD/Roms/Ports/PortMaster
   if [ ! -x "$PM/gptokeyb" ] || [ ! -r "$PM/control.txt" ]; then
-    printf "\033c\n  R36S Store\n\n  Install PortMaster first.\n  Installa prima PortMaster.\n" > /dev/tty1; sleep 5; return 1
+    if [ -w /dev/tty1 ]; then
+      ttyw "\033c\n  R36S Store\n\n  Install PortMaster first.\n  Installa prima PortMaster.\n"; sleep 5
+    else   # senza terminale (Brick) il messaggio lo disegna la finestra stessa, senza pad: dura 5 secondi
+      local SAVE=$RC
+      R36S_UI_NOTICE="Install PortMaster first / Installa prima PortMaster" zy_run_ui
+      RC=$SAVE
+    fi
+    return 1
   fi
   controlfolder="$PM"; source "$PM/control.txt"; [ -f "$PM/mod_${CFW_NAME}.txt" ] && source "$PM/mod_${CFW_NAME}.txt"
   get_controls
@@ -57,6 +66,21 @@ zy_keys() {
     sleep 0.1
   done
   return 0   # su ZyperOS il nome della tastiera puo' cambiare: si prosegue comunque
+}
+# avvia l'interfaccia su ZyperOS. Il driver video lo sceglie ZyperOS per ogni console (device.sh: pvrfb + opengles2 sulla
+# TrimUI Brick, kmsdrm sull'R36S): kmsdrm solo se nessuno l'ha impostato. Se SDL non parte (uscita 3) si prova con kmsdrm,
+# poi con il default di SDL. Imposta RC e TRIED; gli stderr di tutti i tentativi si accodano in /tmp/r36s-store-ui.log.
+zy_run_ui() {
+  local DRV
+  TRIED=""
+  for DRV in "${SDL_VIDEODRIVER:-kmsdrm}" kmsdrm default; do
+    case " $TRIED " in *" $DRV "*) continue ;; esac
+    TRIED="$TRIED $DRV"
+    echo "--- video: $DRV (SDL_RENDER_DRIVER='${SDL_RENDER_DRIVER:-}')" >> /tmp/r36s-store-ui.log
+    ( [ "$DRV" = default ] && unset SDL_VIDEODRIVER || export SDL_VIDEODRIVER="$DRV"; exec "$DIR/r36s-store-ui" > /dev/null 2>> /tmp/r36s-store-ui.log < /dev/null )
+    RC=$?
+    [ "$RC" -eq 3 ] || break
+  done
 }
 if [ "$R36S_ENV" = zyperos ]; then
   zy_pad
@@ -89,30 +113,30 @@ if [ -x /opt/inttools/gptokeyb ] && [ -r /opt/inttools/keys.gptk ]; then
 fi
 if [ "$KEYS_OK" -ne 1 ]; then
   pkill -f "gptokeyb -1 R36S Store.sh" 2>/dev/null
-  printf "\033c\n  R36S Store\n\n  Controls not available (gptokeyb).\n  Controlli non disponibili (gptokeyb).\n\n  Closing...\n" > /dev/tty1
-  stty -F /dev/tty1 echo 2>/dev/null
+  ttyw "\033c\n  R36S Store\n\n  Controls not available (gptokeyb).\n  Controlli non disponibili (gptokeyb).\n\n  Closing...\n"
+  [ -w /dev/tty1 ] && stty -F /dev/tty1 echo 2>/dev/null
   sleep 5
-  printf "\033c" > /dev/tty1
+  ttyw "\033c"
   exit 0
 fi
 fi
 # svuota la coda di input del terminale: i tasti premuti nello store restano li' e un'app che legge dal terminale
 # (dialog, System Info...) li troverebbe subito e si chiuderebbe da sola
-flush_tty() { python3 -c 'import termios; termios.tcflush(0, termios.TCIFLUSH)' < /dev/tty1 2>/dev/null; }
+flush_tty() { [ -w /dev/tty1 ] && python3 -c 'import termios; termios.tcflush(0, termios.TCIFLUSH)' < /dev/tty1 2>/dev/null; return 0; }
 # Grafica SDL2 se c'e' (exit 0 = fine, 77 = cambiato qualcosa); in ogni altro caso (3 = niente video,
 # crash, ecc.) si ripiega sul menu a testo, che e' la stessa logica con un'altra interfaccia.
 RC=3
+R36S_SYS_VIDEODRIVER="${SDL_VIDEODRIVER:-}"
 if [ -x "$DIR/r36s-store-ui" ] && [ -z "$R36S_NO_UI" ]; then
   if [ "$R36S_ENV" = zyperos ]; then
     for F in /mnt/SDCARD/ZyperOS/menu.ttf /mnt/SDCARD/ZyperOS/title.ttf /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf; do [ -r "$F" ] && export R36S_FONT="$F" && break; done  # il font lo cerca l'interfaccia
-    SDL_VIDEODRIVER=kmsdrm "$DIR/r36s-store-ui" > /dev/null 2> /tmp/r36s-store-ui.log < /dev/null
-    RC=$?
+    : > /tmp/r36s-store-ui.log
+    zy_run_ui
     if [ "$RC" -eq 4 ]; then   # nessun pad riconosciuto: se c'e' PortMaster si ripiega sui suoi tasti (gptokeyb)
       cp /tmp/r36s-store-ui.log "$DIR/ui.log" 2>/dev/null
       unset R36S_PAD
       if zy_keys; then
-        SDL_VIDEODRIVER=kmsdrm "$DIR/r36s-store-ui" > /dev/null 2> /tmp/r36s-store-ui.log < /dev/null
-        RC=$?
+        zy_run_ui
       fi
     fi
     cp /tmp/r36s-store-ui.log "$DIR/ui.log" 2>/dev/null   # leggibile dal computer
@@ -121,8 +145,35 @@ if [ -x "$DIR/r36s-store-ui" ] && [ -z "$R36S_NO_UI" ]; then
     RC=$?
   fi
 fi
+# su ZyperOS, se l'interfaccia non e' finita bene si scrive crash.log accanto allo store (quello di prima diventa crash.log.1):
+# si puo' mandare cosi' com'e', non ha dati personali
+zy_crash_log() {
+  local C="$DIR/crash.log" DT=/mnt/SDCARD/ZyperOS/portmaster/device.txt PMN="" SIG=""
+  [ -r "$DT" ] && PMN=$( . "$DT" > /dev/null 2>&1; printf '%s' "${PM_NAME:-}" )
+  [ "$RC" -gt 128 ] 2>/dev/null && SIG=" (signal $((RC - 128)): $(kill -l $((RC - 128)) 2>/dev/null))"
+  [ -f "$C" ] && mv -f "$C" "$C.1"
+  { set +x; } 2> /dev/null   # senza la traccia di "set -x" dentro il file
+  {
+    echo "R36S Store crash report"
+    echo "date: $(date '+%F %T')"
+    echo "version: $(head -1 "$DIR/store-version.txt" 2>/dev/null)"
+    echo "exit code: $RC$SIG"
+    echo "device: ${PMN:-unknown} ($(uname -m), kernel $(uname -r))"
+    echo "video drivers tried:$TRIED (SDL_VIDEODRIVER from system: '${R36S_SYS_VIDEODRIVER:-}', SDL_RENDER_DRIVER: '${SDL_RENDER_DRIVER:-}')"
+    echo "tty1: $( [ -w /dev/tty1 ] && echo writable || echo none )"
+    echo "gamecontroller line: $( [ -s /tmp/gamecontrollerdb.txt ] && echo present || echo missing )"
+    echo "--- missing libraries"
+    if command -v ldd > /dev/null 2>&1; then ldd "$DIR/r36s-store-ui" 2>&1 | grep -i "not found" || echo none; else echo "(no ldd)"; fi
+    echo "--- ui.log (last 40 lines)"
+    tail -n 40 "$DIR/ui.log" 2>/dev/null
+    echo "--- kernel (last relevant lines)"
+    dmesg 2> /dev/null | grep -iE 'segfault|drm|pvr|mali|fb[0-9]|sdl' | tail -n 15
+  } > "$C" 2>&1
+  set -x
+}
 if [ "$RC" -ne 0 ] && [ "$RC" -ne 77 ] && [ "$RC" -ne 78 ] && [ "$R36S_ENV" = zyperos ]; then
   echo "$(date '+%F %T') ui: codice=$RC" >> "$DIR/ui.log"
+  zy_crash_log
   RC=0   # niente menu a testo su ZyperOS (manca dialog): si esce
 elif [ "$RC" -ne 0 ] && [ "$RC" -ne 77 ] && [ "$RC" -ne 78 ]; then
   printf "\033c" > /dev/tty1
@@ -135,8 +186,8 @@ if [ "$RC" -eq 78 ]; then
   APP=$(sed -n 1p /tmp/r36s-store-launch 2>/dev/null); CH=$(sed -n 2p /tmp/r36s-store-launch 2>/dev/null)
   pkill -f "gptokeyb -1 R36S Store.sh" 2>/dev/null
   pkill -f "gptokeyb.*r36s-store-ui" 2>/dev/null
-  printf "\033c" > /dev/tty1
-  stty -F /dev/tty1 echo 2>/dev/null
+  ttyw "\033c"
+  [ -w /dev/tty1 ] && stty -F /dev/tty1 echo 2>/dev/null
   sleep 0.3; flush_tty
   # registro di diagnosi: quando parte, quando finisce, con che codice e quanto e' durata
   LOG=/tmp/r36s-store-launch.log
@@ -149,8 +200,8 @@ if [ "$RC" -eq 78 ]; then
 fi
 pkill -f "gptokeyb -1 R36S Store.sh" 2>/dev/null
 pkill -f "gptokeyb.*r36s-store-ui" 2>/dev/null
-printf "\033c" > /dev/tty1
-stty -F /dev/tty1 echo 2>/dev/null
+ttyw "\033c"
+[ -w /dev/tty1 ] && stty -F /dev/tty1 echo 2>/dev/null
 # codice 77 = qualcosa installato/rimosso: riavvia EmulationStation cosi' l'app appare subito (ultimo passo)
 if [ "$RC" -eq 77 ] && [ "$R36S_ENV" = darkos ]; then systemctl restart emulationstation; fi
 exit 0
