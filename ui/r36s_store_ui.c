@@ -2231,7 +2231,9 @@ int main(int argc, char **argv) {
         draw_screen(&st);
         present();
         SDL_Event ev;
+        int had_icn = icn_p != NULL;
         icn_poll();
+        if (had_icn && !icn_p) continue;   /* finito: si ridisegna subito, senza aspettare un tasto (altrimenti 'sync...' resta finche' non si preme qualcosa) */
         if (icn_reload && st.focus == 0) {   /* catalogo aggiornato in sottofondo: rilegge la lista tenendo la stessa app selezionata */
             icn_reload = 0;
             char keep[64] = "";
