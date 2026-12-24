@@ -50,6 +50,7 @@ static SDL_Keycode pad_button_key(int b) {
     case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: return SDLK_PAGEUP;
     case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: return SDLK_PAGEDOWN;
     case SDL_CONTROLLER_BUTTON_START: return SDLK_F1;
+    case SDL_CONTROLLER_BUTTON_X: return SDLK_x;   /* aggiorna tutto */
     default: return 0;
     }
 }
