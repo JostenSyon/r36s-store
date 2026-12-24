@@ -379,6 +379,7 @@ static int draw_text(TTF_Font *f, const char *s, int x, int y, SDL_Color c, int 
 
 
 static int splash_ok = 0; /* 1 se il logo e' stato caricato (per il log) */
+static int splash_bar = 0;   /* 1: sotto il messaggio una barra che scorre (il catalogo si sta caricando) */
 
 /* schermata di avvio e di uscita. dArkOS: sempre su nero, con il logo R36S (l'icona classica e' solo di dArkOS).
  * ZyperOS: l'icona scelta nelle impostazioni (la stessa dello scaffale Ports, busta nel colore giusto) sul colore del tema. */
@@ -411,6 +412,15 @@ static void splash(const char *msg) {
     const char *l1 = L(T_TAGLINE), *l2 = msg;
     draw_text(f_med, l1, (W - text_w(f_med, l1)) / 2, bag ? 358 : 340, c_tag, 0);
     draw_text(f_small, l2, (W - text_w(f_small, l2)) / 2, H - 34, c_msg, 0);
+    if (splash_bar) {   /* barra senza percentuale (la rete non dice quanto manca): un tratto che va avanti e indietro */
+        int bw = 240, bh = 6, bx = (W - bw) / 2, by = H - 52, seg = 70;
+        int ph = (int)(SDL_GetTicks() % 1400), pos = ph < 700 ? ph : 1400 - ph;
+        SDL_Rect tr = {bx, by, bw, bh}, sg = {bx + pos * (bw - seg) / 700, by, seg, bh};
+        set_color(RGB(c_tag.r / 2 + bg.r / 2, c_tag.g / 2 + bg.g / 2, c_tag.b / 2 + bg.b / 2));
+        SDL_RenderFillRect(ren, &tr);
+        set_color(c_msg);
+        SDL_RenderFillRect(ren, &sg);
+    }
     SDL_RenderPresent(ren);
 }
 
@@ -550,7 +560,13 @@ static void load_apps_raw(void) {
     FILE *p = popen(cmd, "r");
     if (!p) return;
     char line[2048];
-    while (napp < MAX_APPS && fgets(line, sizeof line, p)) {
+    while (napp < MAX_APPS) {
+        if (splash_bar) {   /* all'avvio il catalogo puo' venire dalla rete (anche 10 s): intanto la schermata di avvio resta viva */
+            struct pollfd pf = {fileno(p), POLLIN, 0};
+            int r;
+            while ((r = poll(&pf, 1, 60)) == 0) { SDL_PumpEvents(); splash(L(T_LOADING)); }
+        }
+        if (!fgets(line, sizeof line, p)) break;
         line[strcspn(line, "\r\n")] = 0;
         char *f[18] = {0};
         char *cur = line;
@@ -1928,8 +1944,10 @@ int main(int argc, char **argv) {
         }
     }
     Uint32 t_splash = SDL_GetTicks();
+    splash_bar = 1;
     splash(L(T_LOADING));
     load_apps();
+    splash_bar = 0;
     if (!getenv("R36S_UI_SHOT") && !getenv("R36S_UI_KEYS")) {
         /* con KMS a doppio buffer un solo frame puo' non arrivare a video (e il buffer dopo il flip e' indefinito):
          * si ridisegna il logo intero ogni 60 ms fino a 1,6 s */

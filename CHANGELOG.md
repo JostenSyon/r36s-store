@@ -29,6 +29,7 @@
 - **Grafica nativa ZyperOS**: tre stili (lista ZyperOS, classico quadrato, classico arrotondato) e quattro temi (Teal, Neon, Accent di sistema, Cartone terracotta). Il nome resta R36S Store.
 - Pagina dettaglio: le descrizioni lunghe scorrono con Su/Giu; pallino arancione per gli aggiornamenti.
 - **Aggiorna tutto** sul tasto X, mostrato nella legenda quando c'e' un'app da aggiornare.
+- **Avvio**: durante il caricamento del catalogo (dalla rete, anche 10 secondi) la schermata di avvio resta viva con una barra che scorre, invece dello schermo nero.
 - Provato in Docker aarch64 con una Brick simulata; su una Brick vera non ancora provato.
 
 ## Store 1.4.6
