@@ -1,7 +1,11 @@
 name: Controlla app
+# pull_request_target: questo file e scripts/validate.py sono quelli di main, non quelli della PR. Della PR si leggono
+# solo i file in apps/, come dati: qui non va MAI eseguito niente che arrivi dalla PR.
 on:
-  pull_request:
+  pull_request_target:
     paths: ["apps/**"]
+permissions:
+  contents: read
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -9,7 +13,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Valida solo i manifest modificati
+        env:
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          files=$(git diff --name-only origin/${{ github.base_ref }}... -- 'apps/*/manifest.json')
-          test -z "$files" || python3 scripts/validate.py $files
+          set -euo pipefail
+          git fetch -q origin "pull/$PR/head"
+          if git ls-tree -r FETCH_HEAD -- apps | grep -q '^120000'; then echo "apps/ non puo' contenere link simbolici"; exit 1; fi
+          git diff -z --name-only --diff-filter=d HEAD...FETCH_HEAD -- 'apps/*/manifest.json' 'apps/*/icon.png' > /tmp/changed
+          test -s /tmp/changed || exit 0
+          git checkout -q FETCH_HEAD -- apps
+          tr '\0' '\n' < /tmp/changed | sed 's|/[^/]*$|/manifest.json|' | sort -u | tr '\n' '\0' | xargs -0 python3 -I scripts/validate.py
