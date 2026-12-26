@@ -22,6 +22,19 @@ SUSPICIOUS = [
     (r"/etc/(passwd|shadow)", "access to passwd/shadow"),
     (r"\bnc\s+-[a-z]*e\b", "netcat -e"),
 ]
+# Eccezioni per le app di chi cura lo store. Valgono solo tutte insieme: id, file dentro lo zip, tipo di avviso E zip preso
+# da una release del suo repo (dove pubblica solo lui). Un'altra app, o lo stesso id con un url diverso, resta segnalata.
+TRUSTED = {
+    "zmigrate": {   # formatta la nuova scheda nello slot 2: mkfs e' il suo mestiere
+        "url": r"https://github\.com/JostenSyon/ZMigrate/releases/download/v\d+(\.\d+)*/zmigrate-\d+(\.\d+)*\.zip",
+        "allow": {("zmigrate/migrate_worker.py", "mkfs")},
+    },
+}
+
+
+def trusted(m, name, why):
+    t = TRUSTED.get(m["id"])
+    return bool(t) and re.fullmatch(t["url"], m["url"]) is not None and (name, why) in t["allow"]
 
 
 def fetch(url):
@@ -102,7 +115,7 @@ def check(path):
         if n.endswith(".sh") and re.search(r"(?m)^[^#\n]*\bdialog\s+--", txt) and "gptokeyb" not in txt:
             errs.append(f"{n}: calls dialog without gptokeyb (the buttons would not work, see PACKAGE_SPEC.md)")
         for pat, why in SUSPICIOUS:
-            if re.search(pat, txt):
+            if re.search(pat, txt) and not trusted(m, n, why):
                 errs.append(f"{n}: suspicious ({why})")
     names = z.namelist()
     vf = m.get("version_file")
