@@ -1,7 +1,7 @@
 {
   "id": "freehunt1943",
   "name": "Free Hunt 1943",
-  "version": "2026.12.26-98",
+  "version": "2026.12.26-102",
   "description": "Free arcade WW2 dogfight game: fly a Spitfire, Mustang or even a jet over an endless generated world with changing weather. Sandbox, no game over. Needs PortMaster. Beta.",
   "description_it": "Gioco arcade gratuito di duelli aerei della seconda guerra mondiale: vola con Spitfire, Mustang o anche un jet su un mondo infinito e sempre nuovo, con meteo variabile. Sandbox, senza game over. Richiede PortMaster. Beta.",
   "author": "Hristo Yankov",
@@ -9,8 +9,8 @@
   "launcher": "FreeHunt1943.sh",
   "icon": "freehunt1943/screenshot.png",
   "version_file": "freehunt1943/version.txt",
-  "url": "https://github.com/hyankov/free-hunt-1943/releases/download/beta-2026.12.26-98/freehunt1943.zip",
-  "sha256": "b371b4cc7cb7e0e60409a63cb2c78191271d3abb96733510f3ee23fbb5d07699",
+  "url": "https://github.com/hyankov/free-hunt-1943/releases/download/beta-2026.12.26-102/freehunt1943.zip",
+  "sha256": "16123f793d28892954c81b22132492f14002becbce0418d4c5d25ee6f3a41835",
   "license": "Freeware",
   "source": "https://github.com/hyankov/free-hunt-1943",
   "auto_update": {
