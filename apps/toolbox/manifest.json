@@ -1,7 +1,7 @@
 {
   "id": "toolbox",
   "name": "Toolbox",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "description": "Hardware tests (LED, audio, screen, buttons), a safe way to change your board or screen without a computer, Bluetooth audio for handhelds with a USB Bluetooth chip, and Battery, Services and Autostart pages. ZyperOS only.",
   "description_it": "Test hardware (LED, audio, schermo, tasti), un modo sicuro per cambiare board o schermo senza computer, audio Bluetooth con chip USB e le pagine Battery, Services e Autostart. Solo ZyperOS.",
   "author": "JostenSyon",
@@ -9,8 +9,8 @@
   "launcher": "Toolbox.sh",
   "icon": "toolbox/icon.png",
   "version_file": "toolbox/version.txt",
-  "url": "https://github.com/JostenSyon/toolbox/releases/download/v1.4.6/toolbox-1.4.6.zip",
-  "sha256": "196e7f81074ad66490ff2760ef934b3005dcd507570b8bd9ad0b0bae9730d2a2",
+  "url": "https://github.com/JostenSyon/toolbox/releases/download/v1.4.7/toolbox-1.4.7.zip",
+  "sha256": "2ef9cc75dad288b642ed947e22bab68a86159dd9571ee8346be86187a8fe84ed",
   "license": "MIT",
   "source": "https://github.com/JostenSyon/toolbox",
   "auto_update": {
