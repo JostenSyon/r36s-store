@@ -23,6 +23,10 @@
 - **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
 - Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
 
+## Store 1.5.3
+- **Il catalogo nuovo si scarica a ogni avvio, anche se il Wi-Fi arriva in ritardo**: prima c'era un solo tentativo da 2,5 secondi, e se il Wi-Fi si stava ancora collegando restava la lista vecchia (le app appena pubblicate non comparivano). Ora la schermata di avvio dice "Mi collego al Wi-Fi...", poi "Scarico il catalogo..." e infine "Catalogo aggiornato"; riprova per circa 60 secondi, aspetta al massimo 15 secondi e poi parte con la lista salvata, che si ricarica da sola quando il catalogo arriva.
+- **In alto, accanto al numero di app, quello degli aggiornamenti** ("9 app - 1 aggiornamento"; nella grafica ZyperOS, dove lo spazio e' poco, "9 app - 1 agg.").
+
 ## Store 1.5.2
 - **Tasti sulle console senza mappa** (TrimUI Brick, Brick Pro, Smart Pro, Smart Pro S, Pixel 2): se PortMaster non da' una mappa SDL per il pad, lo store usa quella che ZyperOS stesso documenta (A b0, B b1, X b2, Y b3, spalle b4/b5, L2/R2 b6/b7, Select b8, Start b9, croce fatta di tasti). Prima il pad poteva restare senza mappa e lo store senza tasti. Le altre console non cambiano.
 

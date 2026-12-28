@@ -766,17 +766,38 @@ if __name__ == "__main__":
             old = open(cached, "rb").read()
         except OSError:
             old = b""
-        try:
-            raw = get(INDEX, timeout=2.5)
-            json.loads(raw)
-            if raw != old:
-                open(cached, "wb").write(raw)
-                open(os.path.join(cache_dir(), "source.txt"), "w").write("online\n")
-                print("CHANGED", flush=True)
-            else:
-                print("SAME", flush=True)
-        except Exception:
+        # Al boot il Wi-Fi puo' essere ancora in connessione: un solo tentativo da 2,5 s lasciava la lista vecchia fino al riavvio dello store.
+        # Prima si aspetta una rotta di rete (la grafica scrive "Mi collego al Wi-Fi..."), poi si scarica (scrive "Scarico il catalogo...") riprovando
+        # per 60 s in tutto; la grafica aspetta al massimo 15 s e ricarica la lista quando arriva CHANGED.
+        def has_route():
+            try:
+                return any(l.split()[1:2] == ["00000000"] for l in open("/proc/net/route").read().splitlines()[1:])
+            except OSError:
+                return True   # non si puo' sapere (non Linux): si prova a scaricare
+        deadline = time.time() + 60
+        if not has_route():
+            print("WIFI", flush=True)
+            while not has_route() and time.time() < deadline:
+                time.sleep(1)
+        print("DOWNLOAD", flush=True)
+        raw = None
+        while raw is None:
+            try:
+                raw = get(INDEX, timeout=2.5)
+                json.loads(raw)
+            except Exception:
+                raw = None
+                if time.time() + 2 >= deadline:
+                    break
+                time.sleep(2)
+        if raw is None:
             print("FAILED", flush=True)
+        elif raw != old:
+            open(cached, "wb").write(raw)
+            open(os.path.join(cache_dir(), "source.txt"), "w").write("online\n")
+            print("CHANGED", flush=True)
+        else:
+            print("SAME", flush=True)
     elif a[0] == "icons":   # scarica le icone mancanti del catalogo, 3 alla volta (la grafica lo lancia dopo aver mostrato la lista)
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=3) as ex:
