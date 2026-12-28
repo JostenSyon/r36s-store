@@ -510,6 +510,9 @@ typedef struct State State;
 static void draw_screen(State *st);
 static void draw_progress(const char *title, int pct, const char *text);
 static State *g_st;
+static App *g_progress_app;   /* app in corso: la pagina di avanzamento mostra la SUA icona e il SUO nome */
+static int g_progress_store;  /* 1 mentre si aggiorna lo store: al posto dell'app va lo store, non l'ultima scelta */
+static SDL_Texture *about_icon(void);   /* icona dello store (definita piu' avanti, la usa anche zy_progress) */
 static FILE *icn_p;   /* aggiornamento del catalogo e delle icone in sottofondo (definito piu' avanti) */
 static int g_cancel_hint = 0; /* durante il download si puo' annullare con B (il client non ha ancora scritto nulla) */
 #define RUN_CANCELLED (-2)
@@ -1225,14 +1228,13 @@ static void zy_progress(const char *title, int pct, const char *text, int cancel
     clear_all(Z_BG);
     int xo = (W - 640) / 2, yo = (H - 480) / 2;   /* sulla tela piu' grande la pagina sta al centro (a 640x480 e' 0) */
     ztext(zf_head, title, W / 2, ZU(66) + yo, Z_SOFT, 1);
-    if (g_st && napp > 0) {
-        App *a = &apps[g_st->sel];
-        SDL_Texture *t = icon_of(a);
+    if (g_progress_store || g_progress_app) {
+        SDL_Texture *t = g_progress_store ? about_icon() : icon_of(g_progress_app);
         SDL_Rect ir = {W / 2 - 48, 92 + yo, 96, 96};
         if (t) SDL_RenderCopy(ren, t, NULL, &ir);
         else zrr(ir.x, ir.y, 96, 96, ZU(28), Z_BADGE, 255);
         char nm[80];
-        snprintf(nm, sizeof nm, "%s", a->name);
+        snprintf(nm, sizeof nm, "%s", g_progress_store ? STORE_NAME : g_progress_app->name);
         fit(zf_title, nm, W - 120);
         ztext(zf_title, nm, W / 2, 222 + yo, Z_TEXT, 1);
     }
@@ -1628,7 +1630,7 @@ static void do_action(State *st, int remove_it) {
     int okc = confirm(st, q, remove_it ? L(T_FILES_DEL) : upd ? vv : strcmp(apps[st->sel].type, "ports") == 0 ? L(T_IN_PORTS) : strcmp(apps[st->sel].type, "tools") == 0 ? L(T_IN_TOOLS) : L(T_IN_ES));
     zm_title = zm_word = zm_name = NULL; zm_lose = 0;
     if (!okc) return;
-    g_st = st;
+    g_st = st; g_progress_app = a; g_progress_store = 0;
     draw_progress(remove_it ? L(T_REMOVING) : L(T_INSTALLING), 0, name);
     int rc = run_client_c(args, out, sizeof out, remove_it ? L(T_REMOVING) : L(T_INSTALLING), !remove_it);
     if (!remove_it && rc == 5 && !strncmp(out, "COMPAT:", 7)) {   /* il controllo di compatibilita' ha trovato problemi: si chiede */
@@ -1639,6 +1641,7 @@ static void do_action(State *st, int remove_it) {
             draw_progress(L(T_INSTALLING), 0, name);
             rc = run_client_c(args, out, sizeof out, L(T_INSTALLING), 1);
         } else {
+            g_progress_app = NULL;
             draw_screen(st);
             present();
             st->focus = 0;
@@ -1649,7 +1652,9 @@ static void do_action(State *st, int remove_it) {
     load_apps();
     for (int i = 0; i < napp; i++)
         if (strcmp(apps[i].id, id) == 0) st->sel = i;
+    g_progress_app = st->sel >= 0 && st->sel < napp ? &apps[st->sel] : NULL;   /* dopo il reload conta la posizione nuova */
     if (rc == RUN_CANCELLED) {  /* annullato con B: si torna alla lista, niente da dire */
+        g_progress_app = NULL;
         draw_screen(st);
         present();
         st->focus = 0;
@@ -1666,6 +1671,7 @@ static void do_action(State *st, int remove_it) {
     }
     present();
     wait_ok();
+    g_progress_app = NULL;
     st->focus = 0;
 }
 
@@ -1703,6 +1709,7 @@ static void update_all(State *st) {
     char out[512], bad[200] = "", badn[MAX_APPS][64]; int nbad = 0;
     for (int k = 0; k < n; k++) {
         st->sel = ids[k];   /* l'icona e il nome nella pagina di avanzamento sono quelli dell'app in corso */
+        g_progress_app = &apps[ids[k]]; g_progress_store = 0;
         char title[96], args[128];
         snprintf(title, sizeof title, L(T_UPDATING_N), k + 1, n);
         snprintf(args, sizeof args, "install %s", idv[k]);
@@ -1712,6 +1719,7 @@ static void update_all(State *st) {
         else { failed++; snprintf(badn[nbad++], 64, "%s", names[k]); }
     }
     load_apps();
+    g_progress_app = NULL;
     st->sel = sel0 < napp ? sel0 : 0; st->top = 0; st->focus = 0; clamp(st);
     name_list(bad, sizeof bad, badn, nbad, 40);
     char m1[96], m2[240] = "";
@@ -1826,9 +1834,10 @@ static void set_ports(int on) {
 
 static void store_update(State *st) {
     char out[512];
-    g_st = st;
+    g_st = st; g_progress_app = NULL; g_progress_store = 1;   /* il soggetto e' lo store: mai l'app selezionata in lista */
     draw_progress(L(T_CHECKING), 0, "");
     int rc = run_client("store-update", out, sizeof out, L(T_CHECKING));
+    g_progress_store = 0;
     draw_screen(st);
     if (rc == 0 && !strncmp(out, "OK:UPDATED", 10)) {
         char m[160];
@@ -2178,7 +2187,7 @@ int main(int argc, char **argv) {
         else if (open_ && !strcmp(open_, "updall")) { update_all(&st); }
         else if (open_ && !strcmp(open_, "confirm")) { zm_title = L(T_INSTALL); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_sel = getenv("R36S_UI_SEL") ? atoi(getenv("R36S_UI_SEL")) : 1; zm_kind = 1; draw_screen(&st); draw_modal("Install OpenHomeNX?", L(T_IN_PORTS)); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "confirm-remove")) { zm_title = L(T_REMOVE); zm_word = zm_title; zm_name = "OpenHomeNX"; zm_lose = 1; zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Remove OpenHomeNX?", L(T_FILES_DEL)); zm_kind = 0; }
-        else if (open_ && !strcmp(open_, "progress")) { g_st = &st; g_cancel_hint = getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) < CANCEL_UNTIL : 1; draw_progress(getenv("R36S_UI_TITLE") ? getenv("R36S_UI_TITLE") : L(T_INSTALLING), getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) : 45, getenv("R36S_UI_TEXT") ? getenv("R36S_UI_TEXT") : "Toolbox"); }
+        else if (open_ && !strcmp(open_, "progress")) { g_st = &st; g_progress_store = getenv("R36S_UI_STORE") != NULL; g_progress_app = g_progress_store ? NULL : napp ? &apps[st.sel] : NULL; g_cancel_hint = getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) < CANCEL_UNTIL : 1; draw_progress(getenv("R36S_UI_TITLE") ? getenv("R36S_UI_TITLE") : L(T_INSTALLING), getenv("R36S_UI_PCT") ? atoi(getenv("R36S_UI_PCT")) : 45, getenv("R36S_UI_TEXT") ? getenv("R36S_UI_TEXT") : "Toolbox"); }
         else if (open_ && !strcmp(open_, "confirm-updall")) { zm_title = L(T_UPDALL); zm_word = L(T_UPDATE); zm_sel = 1; zm_kind = 1; draw_screen(&st); draw_modal("Update all", apps[0].desc); zm_kind = 0; }
         else if (open_ && !strcmp(open_, "done")) { draw_screen(&st); draw_modal(L(T_INSTALLED_OK), L(T_SEE_ES)); }
         else if (open_ && !strcmp(open_, "error")) { draw_screen(&st); draw_modal(L(T_WRONG), L(T_CHECK_NET)); }

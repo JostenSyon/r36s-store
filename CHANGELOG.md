@@ -23,6 +23,9 @@
 - **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
 - Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
 
+## Store 1.5.4
+- **Pagina di avanzamento**: quando si aggiorna lo store, la barra (`Checking for updates...` e download) non mostra piu' l'icona e il nome dell'app selezionata in lista: mostra l'icona e il nome dello store. Installazione, rimozione e "Aggiorna tutto" continuano a mostrare l'app in corso.
+
 ## Store 1.5.3
 - **Il catalogo nuovo si scarica a ogni avvio, anche se il Wi-Fi arriva in ritardo**: prima c'era un solo tentativo da 2,5 secondi, e se il Wi-Fi si stava ancora collegando restava la lista vecchia (le app appena pubblicate non comparivano). Ora la schermata di avvio dice "Mi collego al Wi-Fi...", poi "Scarico il catalogo..." e infine "Catalogo aggiornato"; riprova per circa 60 secondi, aspetta al massimo 15 secondi e poi parte con la lista salvata, che si ricarica da sola quando il catalogo arriva.
 - **In alto, accanto al numero di app, quello degli aggiornamenti** ("9 app - 1 aggiornamento"; nella grafica ZyperOS, dove lo spazio e' poco, "9 app - 1 agg.").
