@@ -1,0 +1,20 @@
+{
+  "id": "fixmaster",
+  "name": "FixMaster",
+  "version": "0.4.0",
+  "description": "Checks the PortMaster ports on a ZyperOS console, explains what is wrong and fixes the known problems (missing libraries and runtimes, Weston ports, black screens). Every fix can be undone.",
+  "description_it": "Controlla i port di PortMaster su una console ZyperOS, spiega cosa non va e ripara i problemi noti (librerie e runtime mancanti, port Weston, schermate nere). Ogni correzione si può annullare.",
+  "author": "JostenSyon",
+  "type": "ports",
+  "launcher": "FixMaster.sh",
+  "icon": "fixmaster/icon.png",
+  "version_file": "fixmaster/version.txt",
+  "url": "https://github.com/JostenSyon/FixMaster/releases/download/v0.4.0/fixmaster.zip",
+  "sha256": "25c6038759816bab2a3884aff58bdb42d7151cd2d84d3da63153a4ff12dcc43b",
+  "license": "MIT",
+  "source": "https://github.com/JostenSyon/FixMaster",
+  "auto_update": {
+    "repo": "JostenSyon/FixMaster",
+    "asset": "fixmaster.zip"
+  }
+}
