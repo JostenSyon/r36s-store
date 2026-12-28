@@ -107,7 +107,7 @@ static void apply_theme(int t) {
 
 /* ---------- lingua e impostazioni ---------- */
 
-enum { T_TAGLINE, T_LOADING, T_CHK_UPD, T_SYNCING, T_SYNC, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_PORT, T_TOOL, T_APP,
+enum { T_TAGLINE, T_LOADING, T_WIFI, T_CAT_DL, T_CAT_UPD, T_CHK_UPD, T_SYNCING, T_SYNC, T_INSTALL, T_UPDATE, T_REINSTALL, T_LIST_TITLE, T_APPS_N, T_UPD_1, T_UPD_M, T_UPD_S, T_PORT, T_TOOL, T_APP,
        T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
@@ -121,6 +121,9 @@ enum { T_TAGLINE, T_LOADING, T_CHK_UPD, T_SYNCING, T_SYNC, T_INSTALL, T_UPDATE, 
 static const char *STR[T_COUNT][2] = {
     [T_TAGLINE] = {"The handheld app store", "Lo store di app per console portatili"},
     [T_LOADING] = {"Loading the catalog...", "Carico il catalogo..."},
+    [T_WIFI] = {"Connecting to Wi-Fi...", "Mi collego al Wi-Fi..."},
+    [T_CAT_DL] = {"Downloading the catalog...", "Scarico il catalogo..."},
+    [T_CAT_UPD] = {"Catalog updated", "Catalogo aggiornato"},
     [T_SYNCING] = {"Syncing the catalog...", "Sincronizzo il catalogo..."},
     [T_SYNC] = {"syncing...", "sync..."},
     [T_CHK_UPD] = {"Checking app updates...", "Controllo gli aggiornamenti..."},
@@ -129,6 +132,9 @@ static const char *STR[T_COUNT][2] = {
     [T_REINSTALL] = {"Reinstall", "Reinstalla"},
     [T_LIST_TITLE] = {"Available apps", "App disponibili"},
     [T_APPS_N] = {"%d apps", "%d app"},
+    [T_UPD_1] = {"%d update", "%d aggiornamento"},
+    [T_UPD_M] = {"%d updates", "%d aggiornamenti"},
+    [T_UPD_S] = {"%d upd.", "%d agg."},
     [T_PORT] = {"Port", "Port"},
     [T_TOOL] = {"Tool", "Strumento"},
     [T_APP] = {"App", "App"},
@@ -649,6 +655,19 @@ static int count_updates(void) {
     for (int i = 0; i < napp; i++) if (apps[i].installed[0] && !strcmp(apps[i].status, "update")) n++;
     return n;
 }
+/* contatore in alto: "9 app", e se ci sono aggiornamenti "9 app - 1 aggiornamento" quando ci sta nello spazio (maxw pixel), altrimenti solo il numero di app */
+static void count_line(char *cnt, size_t sz, TTF_Font *f, int maxw) {
+    snprintf(cnt, sz, L(T_APPS_N), napp);
+    int u = count_updates();
+    if (u <= 0) return;
+    char full[96], part[48];
+    snprintf(part, sizeof part, L(u == 1 ? T_UPD_1 : T_UPD_M), u);
+    snprintf(full, sizeof full, "%s - %s", cnt, part);
+    if (text_w(f, full) <= maxw) { snprintf(cnt, sz, "%s", full); return; }
+    snprintf(part, sizeof part, L(T_UPD_S), u);   /* non entra: forma corta */
+    snprintf(full, sizeof full, "%s - %s", cnt, part);
+    if (text_w(f, full) <= maxw) snprintf(cnt, sz, "%s", full);
+}
 static void load_apps(void) {
     load_apps_raw();
     fake_states();
@@ -1052,7 +1071,7 @@ static void zarrow(int cy, int up) {   /* triangolino "c'e' altro" */
 
 static void zy_list_page(State *st) {
     char cnt[64];
-    snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    count_line(cnt, sizeof cnt, zf_small, 180);
     if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     zrow_h = 40; zp_top = 14;   /* 6 app da 40 px + riquadro fisso con la descrizione: tutto in 480 px senza scorrere */
     zpanel(STORE_NAME, cnt);
@@ -1232,7 +1251,7 @@ static void zy_progress(const char *title, int pct, const char *text, int cancel
 static void rz_screen(State *st) {
     r_background();
     char cnt[64];
-    snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    count_line(cnt, sizeof cnt, f_small, W - 14 - (20 + text_w(f_med, STORE_NAME)) - 24 - 14);
     if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     r_text(f_med, STORE_NAME, 20, 24, C_TEXT, 0);
     int cw = text_w(f_small, cnt) + 24;
@@ -1360,7 +1379,7 @@ static void draw_screen(State *st) {
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
     char cnt[64];
-    snprintf(cnt, sizeof cnt, L(T_APPS_N), napp);
+    count_line(cnt, sizeof cnt, f_small, W - 16 - (W + text_w(f_med, L(T_LIST_TITLE))) / 2 - 12);
     if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
     draw_text(f_small, cnt, W - 16, 12, hd, 1);
 
@@ -1960,7 +1979,10 @@ static void icn_poll(void) {
     if (poll(&pf, 1, 0) <= 0) return;
     char line[64];
     if (fgets(line, sizeof line, icn_p)) {   /* una riga alla volta, senza bloccare: CHANGED = catalogo nuovo dalla rete */
-        if (!strncmp(line, "CHANGED", 7)) icn_reload = 1;
+        if (!strncmp(line, "WIFI", 4)) g_startmsg = L(T_WIFI);   /* il client dice a che punto e': in attesa del Wi-Fi, poi scarica */
+        if (!strncmp(line, "DOWNLOAD", 8)) g_startmsg = L(T_CAT_DL);
+        if (!strncmp(line, "CHANGED", 7)) { icn_reload = 1; g_startmsg = L(T_CAT_UPD); }
+        if (!strncmp(line, "SAME", 4) || !strncmp(line, "FAILED", 6)) g_startmsg = L(T_LOADING);
         if (!strncmp(line, "CHANGED", 7) || !strncmp(line, "SAME", 4) || !strncmp(line, "FAILED", 6)) refresh_done = 1;
         return;
     }
@@ -2120,7 +2142,7 @@ int main(int argc, char **argv) {
     splash_bar = 1;
     g_startmsg = L(T_LOADING);   /* come prima: "Carico il catalogo..." per tutto l'avvio */
     splash(g_startmsg);
-    while (icn_p && !refresh_done && SDL_GetTicks() - t_splash < 3000) {   /* il catalogo si sta scaricando (di solito meno di 1 s): si aspetta, al massimo 3 s, con la barra viva */
+    while (icn_p && !refresh_done && SDL_GetTicks() - t_splash < 15000) {   /* il catalogo si sta scaricando (di solito meno di 1 s; se il Wi-Fi si sta ancora collegando lo dice): al massimo 15 s, poi parte con la copia salvata e il catalogo nuovo arriva dopo */
         SDL_PumpEvents();
         icn_poll();
         splash(g_startmsg);
