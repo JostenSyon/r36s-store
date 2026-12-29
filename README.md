@@ -33,14 +33,14 @@ On **ZyperOS** you pick the icon in **Settings**. The white and accent bags are 
 
 <table>
 <tr>
+<td align="center"><img src="docs/img/icon-white.png" width="96" alt="White bag, lime accent"></td>
 <td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Cardboard-bag icon"></td>
 <td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Classic icon"></td>
-<td align="center"><img src="docs/img/icon-white.png" width="96" alt="White bag, lime accent"></td>
 </tr>
 <tr>
+<td align="center"><img src="docs/img/native-white-en.png" width="400" alt="Native ZyperOS white theme"><br><sub>Native ZyperOS white theme, lime accent</sub></td>
 <td align="center"><img src="docs/img/cardboard-en.png" width="400" alt="Cardboard theme"><br><sub>Cardboard theme, with the cardboard-bag icon (ZyperOS)</sub></td>
 <td align="center"><img src="docs/img/neon-en.png" width="400" alt="Neon theme"><br><sub>Neon theme, with the classic icon (dArkOS)</sub></td>
-<td align="center"><img src="docs/img/native-white-en.png" width="400" alt="Native ZyperOS white theme"><br><sub>Native ZyperOS white theme, lime accent</sub></td>
 </tr>
 </table>
 

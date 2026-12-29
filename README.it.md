@@ -33,14 +33,14 @@ Su **ZyperOS** l'icona si sceglie da **Impostazioni**. La busta bianca e quella 
 
 <table>
 <tr>
+<td align="center"><img src="docs/img/icon-white.png" width="96" alt="Busta bianca, accent lime"></td>
 <td align="center"><img src="docs/img/icon-bag.png" width="96" alt="Icona a busta di cartone"></td>
 <td align="center"><img src="docs/img/icon-classic.png" width="96" alt="Icona classica"></td>
-<td align="center"><img src="docs/img/icon-white.png" width="96" alt="Busta bianca, accent lime"></td>
 </tr>
 <tr>
+<td align="center"><img src="docs/img/native-white-it.png" width="400" alt="Tema nativo ZyperOS bianco"><br><sub>Tema nativo ZyperOS bianco, accent lime</sub></td>
 <td align="center"><img src="docs/img/cardboard-it.png" width="400" alt="Tema Cartone"><br><sub>Tema Cartone, con l'icona a busta di cartone (ZyperOS)</sub></td>
 <td align="center"><img src="docs/img/neon-it.png" width="400" alt="Tema Neon"><br><sub>Tema Neon, con l'icona classica (dArkOS)</sub></td>
-<td align="center"><img src="docs/img/native-white-it.png" width="400" alt="Tema nativo ZyperOS bianco"><br><sub>Tema nativo ZyperOS bianco, accent lime</sub></td>
 </tr>
 </table>
 
