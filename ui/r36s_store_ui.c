@@ -67,6 +67,7 @@ static int changed = 0;
  * nella lista; la scelta e' salvata in <HOME>/.r36s-store-theme. */
 static SDL_Color C_BG, C_CARD, C_BORDER, C_SEL, C_SELB, C_TEXT, C_DIM, C_BAR, C_GOLD, C_GREEN, C_BTN, C_BTNT;
 static int theme = 0;
+#define LIGHT_THEME (theme == 2 || theme == 3)   /* temi chiari (Accent e Cartone); 0 verde acqua, 1 neon e 4 grafite sono scuri */
 static int look = 0, look_round = 0, zy_look = 0;   /* stile: 0 lista ZyperOS nativa, 1 classico squadrato, 2 classico arrotondato (R36S_LOOK=zyperos|square|round); zy_look = stile nativo; look_round = angoli tondi nel classico */
 static void apply_theme(int t);
 static void round_fonts(void);
@@ -83,8 +84,8 @@ static void zy_theme(void);
 static SDL_Color C_EDGE, C_BADGE, C_ONACC;
 static void round_palette(void);
 static void apply_theme(int t) {
-    theme = t < 0 || t > 3 ? 1 : t;   /* 0 verde acqua, 1 neon, 2 cartone (accent del sistema), 3 cartone terracotta (solo ZyperOS) */
-    if (theme >= 2) {
+    theme = t < 0 || t > 4 ? 1 : t;   /* 0 verde acqua, 1 neon, 2 cartone (accent del sistema), 3 cartone terracotta (solo ZyperOS), 4 grafite (neutro scuro) */
+    if (LIGHT_THEME) {
         SDL_Color acc = theme == 3 ? RGB(172, 78, 46) : accent;   /* Cartone: chiaro, sfondo crema, toni di cartone e l'accent per selezione e pulsanti */
         SDL_Color card = RGB(252, 249, 242);
         C_BG = RGB(238, 229, 211); C_CARD = card; C_BORDER = RGB(190, 152, 104);
@@ -92,6 +93,10 @@ static void apply_theme(int t) {
         C_TEXT = RGB(52, 40, 30); C_DIM = RGB(126, 106, 84); C_BAR = RGB(206, 168, 116);
         C_GOLD = RGB(176, 104, 24); C_GREEN = RGB(52, 128, 62); C_BTN = acc;
         C_BTNT = (acc.r * 299 + acc.g * 587 + acc.b * 114) / 1000 > 140 ? RGB(34, 28, 18) : RGB(252, 246, 236);
+    } else if (theme == 4) {   /* Grafite: grigi senza colore, selezione e pulsanti quasi bianchi */
+        C_BG = RGB(0x11, 0x13, 0x10); C_CARD = RGB(0x1d, 0x20, 0x1e); C_BORDER = RGB(0x3a, 0x3e, 0x3c); C_SEL = RGB(0x30, 0x34, 0x33);
+        C_SELB = RGB(0x96, 0x99, 0x98); C_TEXT = RGB(0xe4, 0xe2, 0xd8); C_DIM = RGB(0x96, 0x99, 0x98); C_BAR = RGB(0x17, 0x19, 0x17);
+        C_GOLD = RGB(255, 184, 77); C_GREEN = RGB(120, 214, 140); C_BTN = RGB(0xe4, 0xe2, 0xd8); C_BTNT = RGB(0x11, 0x13, 0x10);
     } else if (!theme) {
         C_BG = RGB(15, 90, 87); C_CARD = RGB(10, 63, 61); C_BORDER = RGB(45, 143, 137); C_SEL = RGB(27, 122, 118);
         C_SELB = RGB(127, 209, 203); C_TEXT = RGB(232, 244, 242); C_DIM = RGB(150, 190, 186); C_BAR = RGB(10, 63, 61);
@@ -111,7 +116,7 @@ enum { T_TAGLINE, T_LOADING, T_WIFI, T_CAT_DL, T_CAT_UPD, T_CHK_UPD, T_SYNCING, 
        T_VERSION, T_DEVELOPER, T_STATE, T_NOT_INST, T_INST, T_UPD_NOW, T_LICENSE, T_DOWNLOADS, T_REMOVE, T_LAUNCH, T_NOAPPS,
        T_HINT_LIST, T_HINT_BTN, T_YESNO, T_Q_REMOVE, T_Q_INSTALL, T_Q_UPDATE, T_FILES_DEL, T_IN_PORTS, T_IN_TOOLS,
        T_IN_ES, T_REMOVING, T_INSTALLING, T_REMOVED_OK, T_INSTALLED_OK, T_SEE_ES, T_WRONG, T_CHECK_NET,
-       T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_THEME_CARD, T_THEME_CARD2, T_HINT_SET,
+       T_SETTINGS, T_LANGUAGE, T_THEME, T_STORE_UPD, T_ABOUT, T_THEME_TEAL, T_THEME_NEON, T_THEME_CARD, T_THEME_CARD2, T_THEME_GRAF, T_HINT_SET,
        T_CHECKING, T_UPTODATE, T_UPDATED, T_ABOUT_VER, T_ABOUT_CAT, T_ABOUT_APPS, T_ABOUT_BUILTIN, T_ABOUT_DESC, T_BYE, T_REFRESHING, T_LAUNCHING, T_SRC_ONLINE, T_SRC_CACHE,
        T_PORTS_ROW, T_YES, T_NO, T_Q_PORTS1, T_Q_PORTS2, T_Q_NEWSTORE1, T_Q_NEWSTORE2, T_CANCEL, T_TESTED, T_Q_UNTESTED, T_Q_UNTESTED2, T_BROKEN, T_BROKEN2, T_Q_COMPAT,
        T_STYLE, T_STYLE_NATIVE, T_STYLE_SQUARE, T_STYLE_ROUND, T_UPDALL, T_Q_UPDALL, T_UPDALL_DESC, T_UPDATING_N, T_UPDALL_OK, T_UPDALL_FAIL,
@@ -182,6 +187,7 @@ static const char *STR[T_COUNT][2] = {
     [T_THEME_NEON] = {"Neon", "Neon"},
     [T_THEME_CARD] = {"Accent", "Accent"},
     [T_THEME_CARD2] = {"Cardboard terracotta", "Cartone terracotta"},
+    [T_THEME_GRAF] = {"Grafite", "Grafite"},
     [T_HINT_SET] = {"Up/Down: choose   A or Left/Right: change   B or Start: back", "Su/Giu: scegli   A o Sinistra/Destra: cambia   B o Start: indietro"},
     [T_CHECKING] = {"Checking for updates...", "Cerco aggiornamenti..."},
     [T_UPTODATE] = {"The store is up to date", "Lo store e' aggiornato"},
@@ -286,6 +292,7 @@ static void load_cfg(void) {
             if (!strncmp(line, "theme=1", 7)) { t = 1; has_theme = 1; }
             if (!strncmp(line, "theme=2", 7)) { t = 2; has_theme = 1; }
             if (!strncmp(line, "theme=3", 7)) { t = 3; has_theme = 1; }
+            if (!strncmp(line, "theme=4", 7)) { t = 4; has_theme = 1; }
             if (!strncmp(line, "look=native", 11)) lk = 0;
             if (!strncmp(line, "look=square", 11)) lk = 1;
             if (!strncmp(line, "look=round", 10)) lk = 2;
@@ -415,8 +422,8 @@ static int splash_bar = 0;   /* 1: sotto il messaggio una barra che scorre (il c
 static void splash(const char *msg) {
     int bag = zy_env && access(ZY_ICON, R_OK) == 0;
     SDL_Color bg = bag ? C_BG : RGB(0, 0, 0);
-    SDL_Color c_tag = bag && theme >= 2 ? RGB(96, 72, 46) : RGB(150, 152, 204);
-    SDL_Color c_msg = bag && theme >= 2 ? RGB(150, 112, 70) : RGB(122, 70, 230);
+    SDL_Color c_tag = bag && LIGHT_THEME ? RGB(96, 72, 46) : RGB(150, 152, 204);
+    SDL_Color c_msg = bag && LIGHT_THEME ? RGB(150, 112, 70) : RGB(122, 70, 230);
     SDL_Color c_name = bag ? C_TEXT : RGB(238, 238, 255);
     char path[PATH_MAX + 32];
     snprintf(path, sizeof path, "%s", client);
@@ -728,12 +735,15 @@ static int r_hint(int x, int cy, const char *key, const char *label) {   /* tast
     return x + kw + 8 + w + 22;
 }
 static void round_palette(void) {
-    int dark = theme < 2;
-    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : accent;
+    int dark = !LIGHT_THEME;
+    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : theme == 4 ? RGB(0xe4, 0xe2, 0xd8) : accent;
     if (dark) { C_BG = RGB(0x11, 0x13, 0x10); C_CARD = RGB(0x1d, 0x20, 0x1e); C_TEXT = RGB(0xe4, 0xe2, 0xd8); C_DIM = RGB(0x96, 0x99, 0x98); C_EDGE = RGB(0x3a, 0x3e, 0x3c); C_BADGE = RGB(0x30, 0x34, 0x33);
                 C_GOLD = RGB(255, 184, 77); C_GREEN = RGB(120, 214, 140); }
     else      { C_BG = RGB(0xe6, 0xe4, 0xda); C_CARD = RGB(0xf5, 0xf4, 0xee); C_TEXT = RGB(0x1a, 0x1c, 0x1a); C_DIM = RGB(0x5a, 0x5d, 0x5a); C_EDGE = RGB(0xc9, 0xc7, 0xbc); C_BADGE = RGB(0xd9, 0xd7, 0xcc);
                 C_GOLD = RGB(168, 98, 10); C_GREEN = RGB(36, 122, 66); }
+    if (theme == 1) { C_BG = RGB(6, 6, 18); C_CARD = RGB(16, 12, 42); C_TEXT = RGB(238, 238, 255); C_DIM = RGB(150, 152, 204); C_EDGE = RGB(82, 50, 168); C_BADGE = RGB(40, 28, 92);   /* Neon: i colori veri (viola, azzurro, rosa), non il grigio */
+                      C_GOLD = RGB(255, 140, 220); C_GREEN = RGB(84, 224, 255); }
+    if (theme == 0) { C_BG = RGB(9, 52, 50); C_CARD = RGB(15, 76, 73); C_TEXT = RGB(232, 244, 242); C_DIM = RGB(150, 190, 186); C_EDGE = RGB(45, 143, 137); C_BADGE = RGB(24, 100, 96); }   /* Verde acqua: i colori veri anche qui */
     if (theme == 3) { C_BG = RGB(208, 174, 126); C_CARD = RGB(252, 249, 242); C_EDGE = RGB(190, 152, 104); C_BADGE = RGB(228, 214, 188); C_TEXT = RGB(52, 40, 30); C_DIM = RGB(98, 76, 50); }
     C_BORDER = C_EDGE; C_BAR = C_CARD; C_SEL = acc; C_SELB = acc; C_BTN = acc;
     C_ONACC = (acc.r * 299 + acc.g * 587 + acc.b * 114) / 1000 > 140 ? RGB(0x11, 0x13, 0x10) : RGB(252, 246, 236);
@@ -847,8 +857,8 @@ static int zrow_h = ZU(72), zp_top = 0;   /* altezza riga e y del pannello: la p
 #define ZROW_H zrow_h
 
 static void zy_theme(void) {
-    z_dark = theme < 2;
-    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : accent;
+    z_dark = !LIGHT_THEME;
+    SDL_Color acc = theme == 0 ? RGB(127, 209, 203) : theme == 1 ? RGB(64, 208, 255) : theme == 3 ? RGB(172, 78, 46) : theme == 4 ? RGB(0xe4, 0xe2, 0xd8) : accent;
     if (z_dark) {   /* Salt & Pepper */
         Z_BG = ZHEX(0x111310); Z_PANEL = ZHEX(0x1d201e); Z_SOFT = ZHEX(0xc3c3ba); Z_TEXT = ZHEX(0xe4e2d8); Z_SUB = ZHEX(0x969998);
         Z_LINE = ZHEX(0x3a3e3c); Z_BADGE = ZHEX(0x303433); Z_OK = ZHEX(0xbef23c); Z_WARN = ZHEX(0xe0705a); Z_TRACK = ZHEX(0x3f4341); Z_INK = ZHEX(0xbef23c); Z_UPD = RGB(255, 150, 40);   /* accent-ink e warning nativi */
@@ -1375,8 +1385,8 @@ static void draw_screen(State *st) {
     clear_all(C_BG);
 
     /* barra in alto (nel tema Cartone: striscia di cartone con la linea tratteggiata da strappare) */
-    SDL_Color hd = theme >= 2 ? RGB(96, 72, 46) : C_DIM;
-    if (theme >= 2) { fill(0, 0, W, 40, C_BAR); dash_h(6, 41, W - 12, RGB(150, 112, 70)); }
+    SDL_Color hd = LIGHT_THEME ? RGB(96, 72, 46) : C_DIM;
+    if (LIGHT_THEME) { fill(0, 0, W, 40, C_BAR); dash_h(6, 41, W - 12, RGB(150, 112, 70)); }
     draw_text(f_small, STORE_NAME, 16, 12, hd, 0);
     int tw = text_w(f_med, L(T_LIST_TITLE));
     draw_text(f_med, L(T_LIST_TITLE), (W - tw) / 2, 9, C_TEXT, 0);
@@ -1389,7 +1399,7 @@ static void draw_screen(State *st) {
     for (int r = 0; r < VISIBLE && st->top + r < napp; r++) {
         int i = st->top + r, y = LIST_Y + r * ROW_H;
         App *a = &apps[i];
-        if (theme >= 2 && i != st->sel) dash_h(LIST_X + 4, y + ROW_H - 3, LIST_W - 8, RGB(214, 192, 158));
+        if (LIGHT_THEME && i != st->sel) dash_h(LIST_X + 4, y + ROW_H - 3, LIST_W - 8, RGB(214, 192, 158));
         if (i == st->sel) {
             fill(LIST_X, y, LIST_W, ROW_H - 4, C_SEL);
             frame(LIST_X, y, LIST_W, ROW_H - 4, st->focus == 0 ? C_SELB : C_BORDER);
@@ -1504,7 +1514,7 @@ static void draw_screen(State *st) {
 
     /* barra dei tasti */
     fill(0, H - 28, W, 28, C_BAR);
-    if (theme >= 2) dash_h(6, H - 30, W - 12, RGB(150, 112, 70));
+    if (LIGHT_THEME) dash_h(6, H - 30, W - 12, RGB(150, 112, 70));
     draw_text(f_small, st->focus == 0 ? L(T_HINT_LIST) : L(T_HINT_BTN),
               14, H - 22, hd, 0);
     if (st->focus == 0 && count_updates()) { char xl[64]; snprintf(xl, sizeof xl, "X: %s", L(T_UPDALL)); draw_text(f_small, xl, W - 14, H - 22, hd, 1); }
@@ -1876,7 +1886,7 @@ static void settings(State *st) {
     int sel = 0;
     for (;;) {
         const char *label[6] = {L(T_LANGUAGE), L(T_THEME), L(T_STYLE), L(T_PORTS_ROW), L(T_STORE_UPD), L(T_ABOUT)};
-        const char *val[6] = {lang ? "Italiano" : "English", theme == 3 ? L(T_THEME_CARD2) : theme == 2 ? L(T_THEME_CARD) : theme ? L(T_THEME_NEON) : L(T_THEME_TEAL),
+        const char *val[6] = {lang ? "Italiano" : "English", theme == 4 ? L(T_THEME_GRAF) : theme == 3 ? L(T_THEME_CARD2) : theme == 2 ? L(T_THEME_CARD) : theme ? L(T_THEME_NEON) : L(T_THEME_TEAL),
                               look == 0 ? L(T_STYLE_NATIVE) : look == 2 ? L(T_STYLE_ROUND) : L(T_STYLE_SQUARE), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
         if (zy_env && !icon_tex) icon_apply();
         if (zy_look) {
@@ -1934,7 +1944,12 @@ static void settings(State *st) {
             if (!zy_env && run_client("relang", o, sizeof o, "") == 0 && sscanf(o, "OK:RELANG %d", &n) == 1 && n > 0) changed = 1;   /* ZyperOS non ha le liste di ES */
             /* la lista non si rilegge: le descrizioni nelle due lingue ci sono gia' */
         }
-        else if (act && sel == 1) { { int n = zy_env ? 4 : 3; apply_theme((theme + (k == SDLK_LEFT ? n - 1 : 1)) % n); } save_cfg(); }
+        else if (act && sel == 1) { {   /* ordine: Grafite, Neon, Verde acqua, Accent, Cartone terracotta (solo ZyperOS) */
+                static const int order[5] = {4, 1, 0, 2, 3};
+                int n = zy_env ? 5 : 4, at = 0;
+                for (int i = 0; i < n; i++) if (order[i] == theme) at = i;
+                apply_theme(order[(at + (k == SDLK_LEFT ? n - 1 : 1)) % n]);
+            } save_cfg(); }
         else if (act && sel == 2) { apply_look((look + (k == SDLK_LEFT ? 2 : 1)) % 3); save_cfg(); st->top = 0; clamp(st); }   /* stile: nativo, classico squadrato, classico arrotondato */
         else if (act && sel == 3 && zy_env) {
             icon_style = (icon_style + (k == SDLK_LEFT ? 2 : 1)) % 3;
