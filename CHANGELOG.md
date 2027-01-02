@@ -23,6 +23,13 @@
 - **Cambio schermo e board** (`r36s-boot.txt`): elenca i pannelli e le board (R36S di serie, R36XX, motore, RGB20S, R46H e tutte le clone) e mostra in grigio quelle che non corrispondono. Una copia dell'originale resta accanto al file. Le voci non in grigio chiedono una conferma semplice; per quelle in grigio serve tenere premuto A per 3 secondi, perche' possono impedire l'avvio della console.
 - Si installa dallo store (tipo `tools`, non va su dArkOS). Le scelte sono in `toolbox/toolbox.cfg`.
 
+## Store 1.5.5
+- **Lista ZyperOS: pagine che non si spostano**: elenco, dettaglio, Impostazioni e Informazioni hanno ora la stessa cornice, con il titolo sempre alla stessa altezza (prima aprendo un'app o le Impostazioni il riquadro scendeva); nel dettaglio la descrizione ha piu' righe.
+- **Catalogo**: FixMaster segnata come provata su ZyperOS.
+- **Tema Grafite**: neutro scuro, senza colore d'accento, in tutti gli stili (lista ZyperOS, classico quadrato e arrotondato).
+- **Neon e Verde acqua nello stile arrotondato** ora usano i loro colori veri invece del grigio.
+- L'indicatore "sync..." accanto al numero di app sparisce da solo quando l'aggiornamento in sottofondo finisce (prima restava finche' non si premeva un tasto).
+
 ## Store 1.5.4
 - **Pagina di avanzamento**: quando si aggiorna lo store, la barra (`Checking for updates...` e download) non mostra piu' l'icona e il nome dell'app selezionata in lista: mostra l'icona e il nome dello store. Installazione, rimozione e "Aggiorna tutto" continuano a mostrare l'app in corso.
 
@@ -43,8 +50,6 @@
 - **Grafica nativa ZyperOS**: tre stili (lista ZyperOS, classico quadrato, classico arrotondato) e quattro temi (Teal, Neon, Accent di sistema, Cartone terracotta). Il nome resta R36S Store.
 - Pagina dettaglio: le descrizioni lunghe scorrono con Su/Giu; pallino arancione per gli aggiornamenti.
 - **Aggiorna tutto** sul tasto X, mostrato nella legenda quando c'e' un'app da aggiornare.
-- **Tema Grafite**: neutro scuro, senza colore d'accento, in tutti gli stili. Anche il Verde acqua arrotondato ora usa i suoi colori invece del grigio.
-- **Neon arrotondato**: lo stile arrotondato ora usa davvero i colori neon (blu notte, viola, azzurro, rosa) invece del grigio.
 - **Informazioni**: ora ha l'icona dello store, il titolo con la versione, la descrizione, "by JostenSyon" e il link github.com/JostenSyon/r36s-store, come nelle altre nostre app (nei tre stili).
 - **Schermi di altra forma**: nello stile lista ZyperOS la tela segue lo schermo come in ZyperOS (16:9 piu' larga, 1:1 piu' alta con piu' righe; il pannello resta al centro, largo al massimo 610 px). Sul 4:3 (R36S, Brick) nulla cambia. I due stili classici restano 640x480 al centro, con le bande del colore di fondo. Provato nell'emulatore e in Docker a 1024x768, 1280x720 e 720x720; su una console con schermo 16:9 o quadrato non ancora provato.
 - **Avvio molto piu' veloce**: sulla R36S il catalogo poteva volerci 25 secondi, perche' GitHub risponde su piu' indirizzi e uno che non risponde faceva aspettare tutto il timeout (6 s per l'indice, 8 s per ogni icona, una alla volta). Ora il catalogo nuovo si scarica subito in un processo a parte mentre si prepara lo schermo (al massimo 3 s di attesa, con la barra viva), i timeout sono corti (2,5-3 s), la lista parte dalla copia salvata se la rete non risponde e le icone mancanti si scaricano dopo, in sottofondo, solo se mancano o sono cambiate ("sync..." accanto al conteggio). Il controllo della nuova versione dello Store non blocca piu' l'avvio: la domanda, se serve, arriva a lista aperta.

@@ -852,7 +852,7 @@ static SDL_Color Z_BG, Z_PANEL, Z_TEXT, Z_SUB, Z_SOFT, Z_LINE, Z_BADGE, Z_PILL, 
 #define ZU(n) ((int)((n) * 0.625f + 0.5f))   /* la tela di ZyperOS e' 1024x768: 640x480 = 0,625 px per unita' */
 #define ZHEX(v) RGB((v) >> 16, ((v) >> 8) & 255, (v) & 255)
 #define ZROWS 6
-static int zrows = ZROWS, zrows_max = 99;   /* righe del pannello: 6 piu' quelle che la tela alta puo' contenere (zrows_max le limita per Impostazioni e Informazioni) */
+static int zrows = ZROWS;   /* righe del pannello: 6 piu' quelle che la tela alta puo' contenere */
 static int zrow_h = ZU(72), zp_top = 0;   /* altezza riga e y del pannello: la pagina elenco li stringe per far posto alla descrizione */
 #define ZROW_H zrow_h
 
@@ -1041,7 +1041,6 @@ static void zpanel(const char *title, const char *right) {
     int pad = ZU(56), pw = W - ZU(48) > ZU(976) ? ZU(976) : W - ZU(48), px = (W - pw) / 2, py = zp_top ? zp_top : ZU(96), rad = ZU(28), fr = ZU(3);   /* mai sopra y 96 u = 60 px (tranne l'elenco, che ha il riquadro con la descrizione) */
     int head_h = 34 + pad, co = head_h + pad / 2;   /* banda del titolo = riga del ruolo label (34 px) + pad */
     zrows = ZROWS + (H - 480) / ZROW_H;
-    if (zrows > zrows_max) zrows = zrows_max;
     int ph = co + zrows * ZROW_H + (zp_top ? 8 + 2 + 3 * 21 + 14 : pad / 2);
     clear_all(Z_BG);
     for (int k = 3; k >= 1; k--) zrr(px - k, py + 2 + k, pw + 2 * k, ph, rad + k, RGB(0, 0, 0), z_dark ? 20 : 7);
@@ -1082,13 +1081,17 @@ static void zarrow(int cy, int up) {   /* triangolino "c'e' altro" */
     for (int i = 0; i < 5; i++) { int w = (up ? i : 4 - i) * 2 + 1; SDL_Rect r = {W / 2 - w / 2, cy - 2 + i, w, 1}; SDL_RenderFillRect(ren, &r); }
 }
 
+/* tutte le pagine native (elenco, dettaglio, Impostazioni, Informazioni) hanno la stessa cornice: passando da una all'altra il riquadro e il titolo non si spostano */
+static void zframe(const char *title, const char *right) {
+    zrow_h = 40; zp_top = 14;   /* 6 righe da 40 px + la fascia in basso: tutto in 480 px */
+    zpanel(title, right);
+}
+
 static void zy_list_page(State *st) {
     char cnt[64];
     count_line(cnt, sizeof cnt, zf_small, 180);
     if (icn_p) { size_t cl = strlen(cnt); snprintf(cnt + cl, sizeof cnt - cl, " - %s", L(T_SYNC)); }   /* aggiornamento del catalogo in sottofondo */
-    zrow_h = 40; zp_top = 14;   /* 6 app da 40 px + riquadro fisso con la descrizione: tutto in 480 px senza scorrere */
-    zpanel(STORE_NAME, cnt);
-    zrow_h = 40;
+    zframe(STORE_NAME, cnt);
     if (napp <= 0) ztext(zf_row, L(T_NOAPPS), W / 2, zp_y0 + 3 * ZROW_H, Z_SUB, 1);
     for (int r = 0; r < zrows && st->top + r < napp; r++) {
         App *a = &apps[st->top + r];
@@ -1108,12 +1111,11 @@ static void zy_list_page(State *st) {
     }
     const char *k[4] = {"A", "B", "Start", "X"}, *l[4] = {L(T_K_DETAILS), L(T_K_EXIT), L(T_SETTINGS), L(T_UPDALL)};
     zlegend(zp_cy, k, l, count_updates() ? 4 : 3);
-    zrow_h = ZU(72); zp_top = 0;
 }
 
 static void zy_detail_page(State *st) {
     App *a = &apps[st->sel];
-    zpanel(a->name, strcmp(a->type, "ports") == 0 ? L(T_PORT) : strcmp(a->type, "tools") == 0 ? L(T_TOOL) : L(T_APP));
+    zframe(a->name, strcmp(a->type, "ports") == 0 ? L(T_PORT) : strcmp(a->type, "tools") == 0 ? L(T_TOOL) : L(T_APP));
     int x0 = zp_x + zp_pad, cw = zp_w - 2 * zp_pad, y0 = zp_y0, isz = 96;
     SDL_Texture *t = icon_of(a);
     SDL_Rect ir = {x0, y0 + 4, isz, isz};
@@ -1156,7 +1158,7 @@ static void zy_detail_page(State *st) {
             cx += tw + 24;
         }
     }
-    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + zrows * ZROW_H - bh - 2;
+    int kinds[3], nb = buttons(a, kinds), gap = 10, bw = (cw - (nb - 1) * gap) / nb, bh = 38, by = y0 + zrows * ZROW_H + (8 + 2 + 3 * 21 + 14) - ZU(56) / 2 - bh - 2;   /* in fondo al riquadro, alto come l'elenco */
     int dy = (a->tested[0] ? yy + 12 : yy - 11) + 8;   /* la descrizione sta sotto l'ultima riga e sopra i pulsanti */
     if (dy < y0 + 4 + isz + 8) dy = y0 + 4 + isz + 8;
     static char dl[ZL_N][160];
@@ -1788,8 +1790,8 @@ static void about(State *st) {
     snprintf(l[3], sizeof l[3], L(T_ABOUT_APPS), napp);
     SDL_Texture *ic = about_icon();
     if (zy_look) {   /* come Informazioni della Toolbox: icona, titolo con versione, descrizione, by, link */
-        zrows_max = 6; zpanel(L(T_ABOUT), NULL); zrows_max = 99;
-        int cx = W / 2, y = zp_y0 + 2;
+        zframe(L(T_ABOUT), NULL);
+        int cx = W / 2, y = zp_y0 + 14;
         if (ic) { SDL_Rect d = {cx - 32, y, 64, 64}; SDL_RenderCopy(ren, ic, NULL, &d); }
         y += ic ? 64 + 20 : 20;
         ztext(zf_head, l[0], cx, y, Z_TEXT, 1);
@@ -1890,7 +1892,7 @@ static void settings(State *st) {
                               look == 0 ? L(T_STYLE_NATIVE) : look == 2 ? L(T_STYLE_ROUND) : L(T_STYLE_SQUARE), zy_env ? icon_name() : ports_on() ? L(T_YES) : L(T_NO), ">", ">"};
         if (zy_env && !icon_tex) icon_apply();
         if (zy_look) {
-            zrows_max = 6; zpanel(L(T_SETTINGS), NULL); zrows_max = 99;
+            zframe(L(T_SETTINGS), NULL);
             for (int i = 0; i < 6; i++) {
                 zrow(i, i == sel, label[i], i < 4 ? val[i] : "", 0);
                 if (i == 3 && zy_env && icon_tex) {

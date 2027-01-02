@@ -11,6 +11,9 @@
   "version_file": "fixmaster/version.txt",
   "url": "https://github.com/JostenSyon/FixMaster/releases/download/v0.5.0/fixmaster.zip",
   "sha256": "56c3193918af83bb2c95118a07e2e7c490c20c83285aba2e2f260385057262d7",
+  "tested": [
+    "zyperos"
+  ],
   "license": "MIT",
   "source": "https://github.com/JostenSyon/FixMaster",
   "auto_update": {
